@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import CreateEvent from './pages/CreateEvent';
 import QRScanner from './pages/QRScanner';
 import Onboarding from './pages/Onboarding';
+import AdminPanel from './pages/AdminPanel';
 
 // Protected Route wrapper
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
@@ -43,6 +44,7 @@ function App() {
              <QRScanner />
           </PrivateRoute>
         } />
+        <Route path="/admin" element={<AdminPanel />} />
       </Routes>
     </BrowserRouter>
   );

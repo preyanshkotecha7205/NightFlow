@@ -10,6 +10,7 @@ import paymentRoutes from './routes/payments';
 import webhookRoutes from './routes/webhooks';
 import promoterRoutes from './routes/promoters';
 import analyticsRoutes from './routes/analytics';
+import adminRoutes from './routes/admin';
 
 // Load environment-specific config
 const envFile = process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env';
@@ -41,6 +42,7 @@ app.use('/tickets', ticketRoutes);
 app.use('/payments', paymentRoutes);
 app.use('/promoters', promoterRoutes);
 app.use('/analytics', analyticsRoutes);
+app.use('/admin', adminRoutes);
 
 app.get('/health', (req, res) => {
   res.json({

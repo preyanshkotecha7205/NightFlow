@@ -12,6 +12,7 @@ datasource db {
 enum Role {
   CUSTOMER
   VENUE_OWNER
+  ADMIN
 }
 
 model User {
@@ -37,6 +38,7 @@ model Venue {
   city           String?
   state          String?
   geoCoordinates String?
+  approved       Boolean  @default(false)
   ownerId        String
   owner          User     @relation(fields: [ownerId], references: [id])
   createdAt      DateTime @default(now())

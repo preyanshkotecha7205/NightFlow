@@ -34,6 +34,19 @@ async function seed() {
 
   console.log('✅ Users created:', venueOwner.email, customer.email);
 
+  // Admin user
+  const admin = await prisma.user.upsert({
+    where: { email: 'admin@nightflow.app' },
+    update: {},
+    create: {
+      email: 'admin@nightflow.app',
+      name: 'Nightflow Admin',
+      passwordHash: hashedPassword,
+      role: 'ADMIN',
+    },
+  });
+  console.log('✅ Admin created:', admin.email);
+
   // 2. Create test venue
   const venue = await prisma.venue.upsert({
     where: { id: 'seed-venue-sf' },
