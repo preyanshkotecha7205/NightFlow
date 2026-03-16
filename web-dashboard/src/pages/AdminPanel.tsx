@@ -15,17 +15,17 @@ const AdminPanel = () => {
 
   useEffect(() => {
     Promise.all([
-      fetch(`${API_BASE_URL}/admin/stats`, { headers }).then(r => r.json()),
-      fetch(`${API_BASE_URL}/admin/venues`, { headers }).then(r => r.json()),
-      fetch(`${API_BASE_URL}/admin/transactions`, { headers }).then(r => r.json()),
-      fetch(`${API_BASE_URL}/admin/fraud`, { headers }).then(r => r.json()),
+      fetch(`${API_BASE_URL}/admin/stats`, { headers }).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetch(`${API_BASE_URL}/admin/venues`, { headers }).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(`${API_BASE_URL}/admin/transactions`, { headers }).then(r => r.ok ? r.json() : []).catch(() => []),
+      fetch(`${API_BASE_URL}/admin/fraud`, { headers }).then(r => r.ok ? r.json() : { totalAlerts: 0, alerts: [] }).catch(() => ({ totalAlerts: 0, alerts: [] })),
     ]).then(([s, v, t, f]) => {
       setStats(s);
       setVenues(v);
       setTransactions(t);
       setFraud(f);
       setLoading(false);
-    }).catch(console.error);
+    }).catch(() => setLoading(false));
   }, []);
 
   const handleApprove = async (venueId: string, approved: boolean) => {
