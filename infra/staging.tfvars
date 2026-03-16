@@ -1,0 +1,13 @@
+# Staging environment
+environment       = "staging"
+aws_region        = "us-west-2"
+domain_name       = "nightflow.app"
+ec2_instance_type = "t3.small"
+ec2_key_pair_name = "nightflow-staging-key"
+db_instance_class = "db.t4g.micro"
+db_name           = "nightflow"
+db_username       = "nightflow"
+db_password       = "CHANGE_ME_staging_db_password"
+jwt_secret        = "CHANGE_ME_staging_jwt_secret_32chars"
+stripe_secret_key     = "sk_test_your_stripe_test_key"
+stripe_webhook_secret = "whsec_your_staging_webhook_secret"
