@@ -1,0 +1,43 @@
+version: '3.9'
+
+services:
+  # ---- PostgreSQL ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: nightflow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nightflow
+      POSTGRES_PASSWORD: nightflow_secret
+      POSTGRES_DB: nightflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nightflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---- Backend API ----
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nightflow-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://nightflow:nightflow_secret@postgres:5432/nightflow?schema=public
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-sk_test_placeholder}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_placeholder}
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-changeme}
+      PORT: 3000
+
+volumes:
+  pgdata:

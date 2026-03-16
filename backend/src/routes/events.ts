@@ -1,0 +1,126 @@
+import { Router } from 'express';
+import { PrismaClient } from '@prisma/client';
+
+const router = Router();
+const prisma = new PrismaClient();
+
+// List all events
+router.get('/', async (req, res) => {
+  try {
+    const { city } = req.query;
+    const whereClause = city ? { city: String(city) } : {};
+
+    let events = await prisma.event.findMany({
+      where: whereClause,
+      include: { venue: true, ticketTiers: true },
+      orderBy: { date: 'asc' },
+    });
+
+    // MVP Bay Area Sorting Logic
+    const bayAreaCities = ['San Francisco', 'Oakland', 'San Jose', 'Palo Alto', 'Berkeley'];
+    
+    events.sort((a, b) => {
+       const aIsBay = bayAreaCities.includes(a.city || a.venue?.city || '');
+       const bIsBay = bayAreaCities.includes(b.city || b.venue?.city || '');
+       
+       if (aIsBay && !bIsBay) return -1;
+       if (!aIsBay && bIsBay) return 1;
+       
+       // Fallback to date sort
+       return new Date(a.date).getTime() - new Date(b.date).getTime();
+    });
+
+    res.json(events);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Get single event by ID
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const event = await prisma.event.findUnique({
+      where: { id },
+      include: { venue: true, ticketTiers: true },
+    });
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+    res.json(event);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Get single event by slug
+router.get('/slug/:slug', async (req, res) => {
+  try {
+    const { slug } = req.params;
+    const event = await prisma.event.findUnique({
+      where: { slug },
+      include: { venue: true, ticketTiers: true },
+    });
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+    res.json(event);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Create an event for a venue
+router.post('/', async (req, res) => {
+  try {
+    let { venueId, name, date, description, capacity, ticketTiers, city, slug } = req.body;
+
+    // MVP Hack: Auto-assign venue if frontend sends placeholder
+    if (venueId === "placeholder-venue-id") {
+      let venue = await prisma.venue.findFirst();
+      if (!venue) {
+        let user = await prisma.user.findFirst();
+        if (!user) {
+           return res.status(400).json({error: "No users exist"});
+        }
+        venue = await prisma.venue.create({
+          data: { name: 'Default Venue', location: '123 Main St', city: 'San Francisco', ownerId: user.id }
+        });
+      }
+      venueId = venue.id;
+    }
+    
+    // Using an interactive transaction to create event + ticket tiers
+    const event = await prisma.$transaction(async (tx) => {
+      const newEvent = await tx.event.create({
+        data: { venueId, name, date: new Date(date), description, capacity, city, slug },
+      });
+
+      if (ticketTiers && ticketTiers.length > 0) {
+        await tx.ticketTier.createMany({
+          data: ticketTiers.map((tier: any) => ({
+            eventId: newEvent.id,
+            name: tier.name,
+            price: tier.price,
+            quantity: tier.quantity,
+          })),
+        });
+      }
+      return newEvent;
+    });
+
+    const createdEvent = await prisma.event.findUnique({
+      where: { id: event.id },
+      include: { ticketTiers: true },
+    });
+    res.status(201).json(createdEvent);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+export default router;

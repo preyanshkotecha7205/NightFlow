@@ -1,0 +1,161 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  VENUE_OWNER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  venues       Venue[]
+  tickets      Ticket[]
+  orders       Order[]
+  promoter     Promoter?
+}
+
+model Venue {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  location       String
+  city           String?
+  state          String?
+  geoCoordinates String?
+  ownerId        String
+  owner          User     @relation(fields: [ownerId], references: [id])
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  events         Event[]
+  checkIns       CheckIn[]
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  venueId     String
+  venue       Venue    @relation(fields: [venueId], references: [id])
+  name        String
+  date        DateTime
+  description   String?
+  capacity      Int      @default(0)
+  city          String?
+  neighborhood  String?
+  slug          String?  @unique
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  ticketTiers   TicketTier[]
+  orders        Order[]
+  promoterLinks PromoterLink[]
+}
+
+model TicketTier {
+  id        String   @id @default(uuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id])
+  name      String   // e.g., "General Admission", "Skip-the-Line", "VIP"
+  price     Float
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tickets   Ticket[]
+}
+
+enum TicketStatus {
+  VALID
+  SCANNED
+  USED
+}
+
+model Ticket {
+  id        String       @id @default(uuid())
+  tierId    String
+  tier      TicketTier   @relation(fields: [tierId], references: [id])
+  userId    String
+  user      User         @relation(fields: [userId], references: [id])
+  qrCode    String       @unique
+  status    TicketStatus @default(VALID)
+  orderId   String?
+  order     Order?       @relation(fields: [orderId], references: [id])
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  checkIn   CheckIn?
+}
+
+model Order {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  eventId         String
+  event           Event    @relation(fields: [eventId], references: [id])
+  stripeSessionId String?  @unique
+  paymentStatus   String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  totalAmount     Float
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tickets         Ticket[]
+  promoterSale    PromoterSale?
+}
+
+model CheckIn {
+  id            String   @id @default(uuid())
+  ticketId      String   @unique
+  ticket        Ticket   @relation(fields: [ticketId], references: [id])
+  venueId       String
+  venue         Venue    @relation(fields: [venueId], references: [id])
+  scannerUserId String
+  scannedAt     DateTime @default(now())
+}
+
+model Promoter {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id])
+  commissionRate Float          @default(0.10)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  links          PromoterLink[]
+}
+
+model PromoterLink {
+  id         String         @id @default(uuid())
+  promoterId String
+  promoter   Promoter       @relation(fields: [promoterId], references: [id])
+  eventId    String
+  event      Event          @relation(fields: [eventId], references: [id])
+  refCode    String         @unique
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  sales      PromoterSale[]
+}
+
+model PromoterSale {
+  id               String       @id @default(uuid())
+  promoterLinkId   String
+  promoterLink     PromoterLink @relation(fields: [promoterLinkId], references: [id])
+  orderId          String       @unique
+  order            Order        @relation(fields: [orderId], references: [id])
+  commissionAmount Float
+  createdAt        DateTime     @default(now())
+}

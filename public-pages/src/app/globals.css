@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+:root {
+  --background: #0A0A0A;
+  --foreground: #FFFFFF;
+  --accent-cyan: #00FFCC;
+  --accent-magenta: #FF00FF;
+  --card-bg: #141414;
+  --border-color: #2A2A2A;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.btn-neon {
+  background-color: var(--accent-cyan);
+  color: #0A0A0A;
+  font-weight: 700;
+  padding: 1rem 2rem;
+  border-radius: 9999px;
+  text-align: center;
+  transition: all 0.2s ease-in-out;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.btn-neon:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(0, 255, 204, 0.4);
+}
