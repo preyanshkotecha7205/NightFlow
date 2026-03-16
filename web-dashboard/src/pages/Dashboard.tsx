@@ -84,7 +84,7 @@ const Dashboard = () => {
               </tr>
             ) : (
               events.map((ev: any) => (
-                <tr key={ev.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <tr key={ev.id} onClick={() => window.location.href = `/events/${ev.id}`} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer', transition: 'background 0.2s' }} onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.03)')} onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
                   <td style={{ padding: '1rem 0', fontWeight: 500 }}>{ev.name}</td>
                   <td style={{ padding: '1rem 0' }}>{new Date(ev.date).toLocaleDateString()}</td>
                   <td style={{ padding: '1rem 0' }}>{ev.capacity}</td>

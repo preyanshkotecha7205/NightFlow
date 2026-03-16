@@ -7,6 +7,7 @@ import CreateEvent from './pages/CreateEvent';
 import QRScanner from './pages/QRScanner';
 import Onboarding from './pages/Onboarding';
 import AdminPanel from './pages/AdminPanel';
+import EventDetail from './pages/EventDetail';
 
 // Protected Route wrapper
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
@@ -37,6 +38,11 @@ function App() {
         <Route path="/events/new" element={
           <PrivateRoute>
              <CreateEvent />
+          </PrivateRoute>
+        } />
+        <Route path="/events/:eventId" element={
+          <PrivateRoute>
+             <EventDetail />
           </PrivateRoute>
         } />
         <Route path="/scan" element={

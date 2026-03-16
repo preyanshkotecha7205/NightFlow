@@ -25,10 +25,11 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  venues       Venue[]
-  tickets      Ticket[]
-  orders       Order[]
-  promoter     Promoter?
+  venues         Venue[]
+  tickets        Ticket[]
+  orders         Order[]
+  promoter       Promoter?
+  lineSkipPasses LineSkipPass[]
 }
 
 model Venue {
@@ -45,8 +46,14 @@ model Venue {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  // Fast Lane settings
+  maxLineSkipPerHour    Int     @default(40)
+  maxFastLanePercent    Float   @default(0.20)
+  dynamicPricingEnabled Boolean @default(true)
+
   events         Event[]
   checkIns       CheckIn[]
+  lineSkipPasses LineSkipPass[]
 }
 
 model Event {
@@ -63,9 +70,10 @@ model Event {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  ticketTiers   TicketTier[]
-  orders        Order[]
-  promoterLinks PromoterLink[]
+  ticketTiers    TicketTier[]
+  orders         Order[]
+  promoterLinks  PromoterLink[]
+  lineSkipPasses LineSkipPass[]
 }
 
 model TicketTier {
@@ -129,6 +137,30 @@ model CheckIn {
   scannedAt     DateTime @default(now())
 }
 
+// ===== LINE SKIP SYSTEM =====
+
+enum LineSkipStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
+model LineSkipPass {
+  id                    String         @id @default(uuid())
+  userId                String
+  user                  User           @relation(fields: [userId], references: [id])
+  eventId               String
+  event                 Event          @relation(fields: [eventId], references: [id])
+  venueId               String
+  venue                 Venue          @relation(fields: [venueId], references: [id])
+  price                 Float
+  status                LineSkipStatus @default(ACTIVE)
+  qrCode                String         @unique
+  stripePaymentIntentId String?        @unique
+  createdAt             DateTime       @default(now())
+  usedAt                DateTime?
+}
+
 model Promoter {
   id             String         @id @default(uuid())
   userId         String         @unique
@@ -162,3 +194,4 @@ model PromoterSale {
   commissionAmount Float
   createdAt        DateTime     @default(now())
 }
+
