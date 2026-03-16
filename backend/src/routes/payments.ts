@@ -76,8 +76,8 @@ router.post('/create-checkout-session', verifyToken, async (req: any, res) => {
         },
       ],
       mode: 'payment',
-      success_url: successUrl || `http://localhost:5173/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: cancelUrl || `http://localhost:5173/cancel`,
+      success_url: successUrl || `${process.env.DASHBOARD_URL || 'http://localhost:5173'}/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: cancelUrl || `${process.env.DASHBOARD_URL || 'http://localhost:5173'}/cancel`,
       client_reference_id: order.id,
       metadata: {
         orderId: order.id,
