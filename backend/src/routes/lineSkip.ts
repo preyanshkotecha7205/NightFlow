@@ -92,7 +92,8 @@ async function getLineStats(eventId: string) {
 // ============================================
 router.get('/status/:eventId', async (req: Request, res: Response) => {
   try {
-    const stats = await getLineStats(req.params.eventId);
+    const { eventId } = req.params;
+    const stats = await getLineStats(eventId as string);
     if (!stats) return res.status(404).json({ error: 'Event not found' });
     res.json(stats);
   } catch (error) {
@@ -181,6 +182,27 @@ router.post('/purchase', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Line skip purchase error:', error);
     res.status(500).json({ error: 'Failed to purchase line skip pass' });
+  }
+});
+
+// ============================================
+// GET USER'S PASSES
+// ============================================
+router.get('/my-passes/:userId', async (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const passes = await prisma.lineSkipPass.findMany({
+      where: { userId: userId as string },
+      include: {
+        event: { include: { venue: true } },
+        venue: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(passes);
+  } catch (error) {
+    console.error('My passes error:', error);
+    res.status(500).json({ error: 'Failed to get user passes' });
   }
 });
 

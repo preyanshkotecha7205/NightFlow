@@ -15,18 +15,20 @@ export default function ScannerScreen() {
     setResult(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/line-skip/checkin`, {
+      const res = await fetch(`${API_BASE_URL}/tickets/scan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ qrCode: code.trim() }),
       });
-      const data = await res.json();
-      setResult(data);
       
-      if (data.valid) {
-        Vibration.vibrate([0, 100]);
-      } else {
+      const data = await res.json();
+      
+      if (!res.ok) {
+        setResult({ success: false, message: data.error || 'Invalid Code' });
         Vibration.vibrate([0, 500]);
+      } else {
+        setResult(data);
+        Vibration.vibrate([0, 100]);
       }
     } catch (err) {
       Alert.alert('Error', 'Failed to connect to scanner service');
@@ -41,28 +43,40 @@ export default function ScannerScreen() {
   }
 
   if (result) {
-    const isGreen = result.color === 'green';
-    const isYellow = result.color === 'yellow';
+    const isSuccess = result.success !== false;
+    const isFastLane = result.type === 'FAST_LANE' || result.passType === 'FAST_LANE';
+    const customer = result.ticket?.user?.name || result.pass?.user?.name || 'Guest';
+    const eventName = result.ticket?.tier?.event?.name || result.pass?.event?.name || '';
+    
+    const bgColor = !isSuccess ? '#450a0a' : 
+                   isFastLane ? '#064e3b' : 
+                   '#111';
 
     return (
-      <View style={[styles.container, { backgroundColor: isGreen ? '#064e3b' : isYellow ? '#451a03' : '#450a0a' }]}>
+      <View style={[styles.container, { backgroundColor: bgColor }]}>
         <View style={styles.resultContainer}>
-          <View style={[styles.iconLarge, { backgroundColor: isGreen ? '#059669' : isYellow ? '#d97706' : '#dc2626' }]}>
-            {isGreen ? <Check color="#fff" size={60} /> : isYellow ? <AlertTriangle color="#fff" size={60} /> : <X color="#fff" size={60} />}
+          <View style={[styles.iconLarge, { backgroundColor: !isSuccess ? '#dc2626' : isFastLane ? '#059669' : '#333' }]}>
+            {isSuccess ? <Check color="#fff" size={60} /> : <X color="#fff" size={60} />}
           </View>
           
-          <Text style={styles.resultTitle}>{result.message}</Text>
+          <View style={{ alignItems: 'center', marginBottom: 30 }}>
+            <Text style={[styles.resultTitle, isFastLane && { color: '#00FFCC', fontSize: 32 }]}>
+              {isFastLane ? 'FAST LANE' : !isSuccess ? 'DENIED' : 'VALID ENTRY'}
+            </Text>
+            {isSuccess && <Text style={{ color: '#00FFCC', fontWeight: '900', letterSpacing: 2 }}>{isFastLane ? 'SKIP THE LINE ✅' : 'TICKET VALID ✅'}</Text>}
+            {!isSuccess && <Text style={{ color: '#ef4444', fontWeight: '900' }}>{result.message || 'INVALID QR'}</Text>}
+          </View>
           
-          {result.customerName && (
+          {isSuccess && (
             <View style={styles.detailsBox}>
-              <DetailRow label="Customer" value={result.customerName} />
-              <DetailRow label="Pass Type" value={result.passType === 'line-skip' ? '⚡ LINE SKIP' : '🎫 TICKET'} />
-              {result.ticketType && <DetailRow label="Tier" value={result.ticketType} />}
+              <DetailRow label="Customer" value={customer} />
+              <DetailRow label="Access Type" value={isFastLane ? '⚡ FAST LANE' : '🎫 STANDARD'} />
+              {eventName ? <DetailRow label="Event" value={eventName} /> : null}
             </View>
           )}
 
           <TouchableOpacity style={styles.scanNextBtn} onPress={reset}>
-            <Text style={styles.scanNextText}>READY FOR NEXT</Text>
+            <Text style={styles.scanNextText}>SCAN NEXT</Text>
           </TouchableOpacity>
         </View>
       </View>

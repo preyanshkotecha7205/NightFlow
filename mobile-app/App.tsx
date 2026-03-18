@@ -16,6 +16,9 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
+import SkipDiscoveryScreen from './screens/SkipDiscoveryScreen';
+import FastLanePassScreen from './screens/FastLanePassScreen';
+
 type AppMode = 'LAUNCHER' | 'CONSUMER' | 'DASHBOARD' | 'SCANNER';
 
 function ConsumerStack() {
@@ -23,6 +26,8 @@ function ConsumerStack() {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="HomeList" component={HomeScreen} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} />
+      <Stack.Screen name="SkipDiscovery" component={SkipDiscoveryScreen} />
+      <Stack.Screen name="FastLanePass" component={FastLanePassScreen} />
     </Stack.Navigator>
   );
 }
