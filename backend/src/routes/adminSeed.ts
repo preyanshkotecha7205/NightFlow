@@ -27,26 +27,33 @@ router.get('/seed', async (req, res) => {
       },
     });
 
-    // 2. Clean up existing mock data to avoid unique constraint and FK issues
+    // 2. Nuclear Clean up of existing mock data
     const venueIds = ['seed-venue-sf', 'seed-venue-temple', 'seed-venue-audio', 'seed-venue-halcyon', 'seed-venue-1015'];
     
-    // First, clear everything referencing events of these venues
+    console.log('🧹 Clearing dependent mock records...');
+    
+    // 1. Check-ins and Passes
     await prisma.lineSkipPass.deleteMany({ where: { venueId: { in: venueIds } } });
     await prisma.checkIn.deleteMany({ where: { venueId: { in: venueIds } } });
     
-    // Clear tickets and orders related to these venues' events
-    const existingEvents = await prisma.event.findMany({ where: { venueId: { in: venueIds } }, select: { id: true } });
-    const existingEventIds = existingEvents.map(e => e.id);
-    
-    if (existingEventIds.length > 0) {
-      await prisma.ticket.deleteMany({ where: { tier: { eventId: { in: existingEventIds } } } });
-      await prisma.ticketTier.deleteMany({ where: { eventId: { in: existingEventIds } } });
-      await prisma.order.deleteMany({ where: { eventId: { in: existingEventIds } } });
-      await prisma.event.deleteMany({ where: { id: { in: existingEventIds } } });
-    }
+    // 2. Promoter Sales and Links (referencing events of these venues)
+    await prisma.promoterSale.deleteMany({ where: { promoterLink: { event: { venueId: { in: venueIds } } } } });
+    await prisma.promoterLink.deleteMany({ where: { event: { venueId: { in: venueIds } } } });
 
-    // Now safe to delete venues
+    // 3. Tickets (referencing tiers of events of these venues)
+    await prisma.ticket.deleteMany({ where: { tier: { event: { venueId: { in: venueIds } } } } });
+    
+    // 4. Ticket Tiers and Orders
+    await prisma.ticketTier.deleteMany({ where: { event: { venueId: { in: venueIds } } } });
+    await prisma.order.deleteMany({ where: { event: { venueId: { in: venueIds } } } });
+
+    // 5. Events
+    await prisma.event.deleteMany({ where: { venueId: { in: venueIds } } });
+
+    // 6. Finally Venues
     await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
+    
+    console.log('✨ Environment cleared. Re-seeding SF venues and tonight\'s events...');
 
     // 3. Create Venues
     const venues = [
