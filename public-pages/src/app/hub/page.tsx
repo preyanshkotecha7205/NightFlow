@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { LayoutDashboard, ScanLine, Smartphone, Settings, Zap } from 'lucide-react';
+import { LayoutDashboard, ScanLine, Smartphone, Settings, Zap, Navigation } from 'lucide-react';
 
 export default function HubPage() {
   const [isTonight, setIsTonight] = React.useState(false);
@@ -30,7 +30,7 @@ export default function HubPage() {
 
   return (
     <div className="min-h-screen bg-black text-white px-6 pt-16 pb-12 selection:bg-[var(--accent-cyan)] selection:text-black">
-      <div className="max-w-md mx-auto space-y-10">
+      <div className="max-md mx-auto space-y-10">
         <header className="space-y-2">
           <h1 className="text-4xl font-black tracking-tighter uppercase italic leading-none">
             {isTonight ? '🔥 Tonight' : 'Night'}<span className="text-[var(--accent-cyan)]">{isTonight ? ' in SF' : 'flow'}</span>
@@ -55,6 +55,24 @@ export default function HubPage() {
               <div>
                 <h2 className="text-3xl font-black uppercase tracking-tighter italic leading-none mb-1">Skip the Line</h2>
                 <p className="text-sm font-bold opacity-70 uppercase tracking-widest">See wait times & enter instantly</p>
+              </div>
+            </div>
+          </Link>
+
+          <Link 
+            href="/map"
+            className="block w-full p-8 rounded-[2.5rem] bg-white text-black shadow-2xl active:scale-95 transition-all duration-200 group relative overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 p-6 opacity-5 group-hover:scale-110 transition-transform">
+              <Navigation size={120} fill="black" />
+            </div>
+            <div className="relative z-10 flex flex-col gap-4">
+              <div className="w-16 h-16 bg-black rounded-2xl flex items-center justify-center shadow-xl group-hover:-rotate-12 transition-transform">
+                <Navigation color="#00FFCC" size={32} fill="#00FFCC" />
+              </div>
+              <div>
+                <h2 className="text-3xl font-black uppercase tracking-tighter italic leading-none mb-1">Live Map</h2>
+                <p className="text-sm font-bold opacity-60 uppercase tracking-widest">See where the crowd is right now</p>
               </div>
             </div>
           </Link>

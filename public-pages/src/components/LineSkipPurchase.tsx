@@ -40,20 +40,23 @@ export default function LineSkipPurchase({ eventId, eventName }: LineSkipPurchas
     setPurchaseResult(null);
 
     try {
-      // In a real app, we'd have a user system or collect an email/phone.
-      // For this MVP, we'll use a placeholder user or ask the user to enter their name.
-      const res = await fetch(`${API_BASE_URL}/line-skip/purchase`, {
+      // Create Stripe Checkout Session via the backend
+      const res = await fetch(`${API_BASE_URL}/fast-lane/${eventId}/fast-lane-purchase`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: "customer-placeholder-id", // In real use, this would be the logged-in user
-          eventId: eventId,
         }),
       });
 
       if (res.ok) {
         const data = await res.json();
-        setPurchaseResult(data);
+        if (data.url) {
+          // Redirect to Stripe
+          window.location.href = data.url;
+        } else {
+          alert("Error: Checkout URL not provided.");
+        }
       } else {
         const error = await res.json();
         alert(error.error || "Purchase failed");

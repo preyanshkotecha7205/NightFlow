@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Zap, Users, ShieldCheck, Clock } from 'lucide-react';
+import { ArrowLeft, Zap, Users, ShieldCheck, Clock, Map as MapIcon } from 'lucide-react';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightflow-api.vercel.app";
 
@@ -48,7 +48,13 @@ export default function SkipDiscoveryPage() {
            <h1 className="text-xl font-black uppercase italic tracking-tighter">Skip the Line</h1>
            <span className="text-[10px] font-black text-[var(--accent-cyan)] uppercase tracking-widest mt-0.5">Live • San Francisco</span>
         </div>
-        <div className="w-8" />
+        <Link 
+          href="/map"
+          className="p-2 -mr-2 bg-white/5 rounded-2xl flex items-center gap-2 border border-white/10 px-4 py-2 hover:bg-white/10 transition-all active:scale-95"
+        >
+          <MapIcon size={18} className="text-[var(--accent-cyan)]" />
+          <span className="text-[10px] font-black uppercase tracking-widest hidden sm:block">Map View</span>
+        </Link>
       </header>
 
       <main className="p-6 space-y-10">
@@ -124,7 +130,7 @@ function SkipCard({ event }: any) {
           </div>
           
           <Link 
-            href={`/skip/${event.id}`}
+            href={`/events/${event.slug || event.id}`}
             className="bg-[var(--accent-cyan)] text-black px-8 py-3 rounded-2xl font-black uppercase italic tracking-tighter text-sm hover:scale-105 active:scale-95 transition-all shadow-[0_10px_30px_rgba(0,255,204,0.3)]"
           >
             Skip Now
