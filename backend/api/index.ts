@@ -36,7 +36,7 @@ app.use('/analytics', analyticsRoutes);
 app.use('/admin', adminRoutes);
 app.use('/line-skip', lineSkipRoutes);
 app.use('/fast-lane', fastLaneRoutes);
-app.use('/admin', adminSeedRoutes);
+app.use('/seed-data', adminSeedRoutes);
 
 app.get('/health', (req, res) => {
   res.json({
