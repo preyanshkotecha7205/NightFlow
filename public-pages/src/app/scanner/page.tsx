@@ -93,25 +93,41 @@ export default function WebScanner() {
   if (result) {
     const isGreen = result.color === 'green';
     const isYellow = result.color === 'yellow';
-    const bgColor = isGreen ? 'bg-emerald-900' : isYellow ? 'bg-amber-900' : 'bg-rose-950';
-    const iconColor = isGreen ? 'bg-emerald-500' : isYellow ? 'bg-amber-600' : 'bg-rose-600';
+    const isFastLane = result.passType === 'line-skip' || result.passType === 'FAST_LANE';
+    
+    const bgColor = isFastLane ? 'bg-emerald-900 shadow-[inset_0_0_100px_rgba(16,185,129,0.3)]' : 
+                    isGreen ? 'bg-zinc-900' : 
+                    isYellow ? 'bg-amber-900' : 'bg-rose-950';
 
     return (
       <div className={`min-h-screen ${bgColor} flex flex-col items-center justify-center p-8 transition-colors duration-500`}>
-        <div className="max-w-md w-full text-center space-y-10">
-          <div className={`w-32 h-32 ${iconColor} rounded-full mx-auto flex items-center justify-center shadow-2xl animate-in zoom-in-50 duration-300`}>
-            {isGreen ? <Check size={80} color="white" /> : isYellow ? <AlertTriangle size={80} color="white" /> : <X size={80} color="white" />}
+        <div className="max-w-md w-full text-center space-y-8">
+          <div className={`w-32 h-32 ${isGreen ? 'bg-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.5)]' : isYellow ? 'bg-amber-600' : 'bg-rose-600'} rounded-full mx-auto flex items-center justify-center shadow-2xl animate-in zoom-in-50 duration-300`}>
+            {isGreen ? <Check size={80} color="white" strokeWidth={4} /> : isYellow ? <AlertTriangle size={80} color="white" /> : <X size={80} color="white" strokeWidth={4} />}
           </div>
 
-          <h2 className="text-4xl font-black uppercase italic tracking-tighter text-white">
-            {result.message}
-          </h2>
+          <div className="space-y-2">
+            <h2 className={`text-5xl font-black uppercase italic tracking-tighter text-white leading-none ${isFastLane ? 'animate-pulse' : ''}`}>
+              {isFastLane ? 'FAST LANE' : result.message}
+            </h2>
+            {isFastLane && <p className="text-emerald-400 font-black text-xs uppercase tracking-[0.3em]">VALID PASS ✅</p>}
+          </div>
 
           {result.customerName && (
-            <div className="bg-black/30 rounded-3xl p-6 text-left space-y-4 border border-white/5">
+            <div className="bg-black/30 backdrop-blur-md rounded-3xl p-8 text-left space-y-4 border border-white/5 shadow-2xl">
               <ResultRow label="Customer" value={result.customerName} />
-              <ResultRow label="Access" value={result.passType === 'line-skip' ? '⚡ FAST LANE' : '🎫 STANDARD'} />
+              <ResultRow label="Access Type" value={isFastLane ? '⚡ FAST LANE ENTRY' : '🎫 STANDARD'} />
               {result.ticketType && <ResultRow label="Tier" value={result.ticketType} />}
+              
+              {isFastLane && (
+                <div className="pt-4 border-t border-white/10">
+                   <div className="bg-emerald-500/20 p-4 rounded-2xl border border-emerald-500/30">
+                      <p className="text-emerald-400 text-center font-black uppercase italic tracking-widest text-sm">
+                         ➟ Send to Fast Lane
+                      </p>
+                   </div>
+                </div>
+              )}
             </div>
           )}
 

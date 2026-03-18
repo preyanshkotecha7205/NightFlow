@@ -70,6 +70,12 @@ model Event {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  // Fast Lane / Skip the Line fields
+  waitTimeMinutes  Int      @default(30)
+  fastLanePrice    Float    @default(20)
+  fastLaneCapacity Int      @default(100)
+  fastLaneSold     Int      @default(0)
+
   ticketTiers    TicketTier[]
   orders         Order[]
   promoterLinks  PromoterLink[]

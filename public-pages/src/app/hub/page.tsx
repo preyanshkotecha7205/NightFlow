@@ -2,18 +2,63 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { LayoutDashboard, ScanLine, Smartphone, Settings } from 'lucide-react';
+import { LayoutDashboard, ScanLine, Smartphone, Settings, Zap } from 'lucide-react';
 
 export default function HubPage() {
+  const [isTonight, setIsTonight] = React.useState(false);
+
+  React.useEffect(() => {
+    // Tonight Mode: After 8PM
+    const hour = new Date().getHours();
+    if (hour >= 20 || hour < 4) {
+      setIsTonight(true);
+    }
+
+    // Auto-Routing based on role
+    const role = localStorage.getItem('userRole'); // e.g., 'STAFF', 'VENUE', 'CUSTOMER'
+    const lastVisit = localStorage.getItem('lastHubVisit');
+    const now = Date.now();
+    
+    // Only auto-route if they haven't been to the hub in the last 10 minutes (to avoid loops)
+    if (role && (!lastVisit || now - parseInt(lastVisit) > 600000)) {
+      localStorage.setItem('lastHubVisit', now.toString());
+      if (role === 'STAFF') window.location.href = '/scanner';
+      if (role === 'VENUE') window.location.href = '/dashboard';
+      if (role === 'CUSTOMER') window.location.href = '/skip';
+    }
+  }, []);
+
   return (
     <div className="min-h-screen bg-black text-white px-6 pt-16 pb-12 selection:bg-[var(--accent-cyan)] selection:text-black">
       <div className="max-w-md mx-auto space-y-10">
         <header className="space-y-2">
-          <h1 className="text-4xl font-black tracking-tighter uppercase italic">
-            Night<span className="text-[var(--accent-cyan)]">flow</span> Suite
+          <h1 className="text-4xl font-black tracking-tighter uppercase italic leading-none">
+            {isTonight ? '🔥 Tonight' : 'Night'}<span className="text-[var(--accent-cyan)]">{isTonight ? ' in SF' : 'flow'}</span>
           </h1>
-          <p className="text-gray-500 font-medium">Select a platform to continue</p>
+          <p className="text-gray-500 font-medium tracking-tight">
+            {isTonight ? 'Peak hours active. Priority access enabled.' : 'Select a platform to continue'}
+          </p>
         </header>
+
+        <section className="space-y-4">
+          <Link 
+            href="/skip"
+            className="block w-full p-8 rounded-[2.5rem] bg-gradient-to-br from-[#00FFCC] to-[#00CCAA] text-black shadow-[0_20px_50px_rgba(0,255,204,0.3)] active:scale-95 transition-all duration-200 group relative overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 p-6 opacity-10 group-hover:scale-110 transition-transform">
+              <Zap size={120} fill="black" />
+            </div>
+            <div className="relative z-10 flex flex-col gap-4">
+              <div className="w-16 h-16 bg-black rounded-2xl flex items-center justify-center shadow-xl group-hover:rotate-12 transition-transform">
+                <Zap color="#00FFCC" size={32} fill="#00FFCC" />
+              </div>
+              <div>
+                <h2 className="text-3xl font-black uppercase tracking-tighter italic leading-none mb-1">Skip the Line</h2>
+                <p className="text-sm font-bold opacity-70 uppercase tracking-widest">See wait times & enter instantly</p>
+              </div>
+            </div>
+          </Link>
+        </section>
 
         <section className="space-y-6">
           <h2 className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Business Ops</h2>
