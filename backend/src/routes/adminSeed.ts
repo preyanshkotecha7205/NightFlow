@@ -50,6 +50,20 @@ router.get('/seed', async (req, res) => {
         location: '316 11th St, San Francisco, CA',
         city: 'San Francisco',
         ownerId: owner.id,
+      },
+      {
+        id: 'seed-venue-halcyon',
+        name: 'Halcyon SF',
+        location: '314 11th St, San Francisco, CA',
+        city: 'San Francisco',
+        ownerId: owner.id,
+      },
+      {
+        id: 'seed-venue-1015',
+        name: '1015 Folsom',
+        location: '1015 Folsom St, San Francisco, CA',
+        city: 'San Francisco',
+        ownerId: owner.id,
       }
     ];
 
@@ -81,10 +95,10 @@ router.get('/seed', async (req, res) => {
       {
         id: 'event-cyberrave',
         venueId: 'seed-venue-temple',
-        name: 'Temple Nightclub',
+        name: 'Cyberrave 2026',
         date: tonight,
         slug: 'cyberrave-2026',
-        waitTimeMinutes: 60,
+        waitTimeMinutes: 65,
         fastLanePrice: 40,
         fastLaneCapacity: 200,
         fastLaneSold: 124,
@@ -93,14 +107,38 @@ router.get('/seed', async (req, res) => {
       {
         id: 'event-deep-house',
         venueId: 'seed-venue-audio',
-        name: 'Audio SF',
+        name: 'Deep House Sessions',
         date: tonight,
         slug: 'deep-house-sessions',
-        waitTimeMinutes: 20,
+        waitTimeMinutes: 15,
         fastLanePrice: 15,
         fastLaneCapacity: 80,
-        fastLaneSold: 12,
+        fastLaneSold: 8,
         capacity: 400,
+      },
+      {
+        id: 'event-techno-tuesday',
+        venueId: 'seed-venue-halcyon',
+        name: 'Techno Tuesdays',
+        date: tonight,
+        slug: 'techno-tuesdays',
+        waitTimeMinutes: 30,
+        fastLanePrice: 20,
+        fastLaneCapacity: 100,
+        fastLaneSold: 55,
+        capacity: 500,
+      },
+      {
+        id: 'event-bass-quake',
+        venueId: 'seed-venue-1015',
+        name: 'Bass Quake',
+        date: tonight,
+        slug: 'bass-quake',
+        waitTimeMinutes: 50,
+        fastLanePrice: 30,
+        fastLaneCapacity: 300,
+        fastLaneSold: 198,
+        capacity: 1500,
       }
     ];
 
