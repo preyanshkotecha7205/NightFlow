@@ -63,7 +63,17 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
       return res.status(400).json({ error: 'Fast Lane is sold out' });
     }
 
-    // Create Stripe Checkout Session
+    // 1. Create a pending Order in the database for financial tracking
+    const order = await prisma.order.create({
+      data: {
+        userId: userId || 'anonymous', // placeholder or guest
+        eventId: event.id,
+        paymentStatus: 'PENDING',
+        totalAmount: event.fastLanePrice,
+      }
+    });
+
+    // 2. Create Stripe Checkout Session
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: [
@@ -82,12 +92,20 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
       mode: 'payment',
       success_url: `${process.env.PUBLIC_URL || 'https://nightflow.app'}/pass/{CHECKOUT_SESSION_ID}`,
       cancel_url: `${process.env.PUBLIC_URL || 'https://nightflow.app'}/skip?eventId=${event.id}`,
+      client_reference_id: order.id,
       metadata: {
+        orderId: order.id,
         eventId: event.id,
         userId: userId || 'anonymous',
         type: 'FAST_LANE',
         promoterCode: promoterCode || '',
       },
+    });
+
+    // 3. Update Order with Session ID
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { stripeSessionId: session.id }
     });
 
     res.json({ url: session.url });

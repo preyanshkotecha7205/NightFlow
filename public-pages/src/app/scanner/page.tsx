@@ -58,18 +58,24 @@ export default function WebScanner() {
     setResult(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/line-skip/checkin`, {
+      const res = await fetch(`${API_BASE_URL}/tickets/scan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ qrCode: code.trim() }),
       });
+      
       const data = await res.json();
-      setResult(data);
+      
+      if (!res.ok) {
+        setResult({ success: false, message: data.error || 'Invalid Code' });
+      } else {
+        setResult(data);
+      }
       
       // Attempt audio feedback
       if (typeof window !== 'undefined') {
-        const audio = new Audio(data.valid ? '/success.mp3' : '/error.mp3');
-        audio.play().catch(() => {}); // Browser might block auto-play
+        const audio = new Audio(!res.ok ? '/error.mp3' : '/success.mp3');
+        audio.play().catch(() => {});
       }
     } catch (err) {
       console.error(err);
@@ -91,38 +97,40 @@ export default function WebScanner() {
   }, []);
 
   if (result) {
-    const isGreen = result.color === 'green';
-    const isYellow = result.color === 'yellow';
-    const isFastLane = result.passType === 'line-skip' || result.passType === 'FAST_LANE';
+    const isSuccess = result.success !== false;
+    const isFastLane = result.type === 'FAST_LANE' || result.passType === 'FAST_LANE';
+    const customer = result.ticket?.user?.name || result.pass?.user?.name || 'Guest';
+    const eventName = result.ticket?.tier?.event?.name || result.pass?.event?.name || '';
     
-    const bgColor = isFastLane ? 'bg-emerald-900 shadow-[inset_0_0_100px_rgba(16,185,129,0.3)]' : 
-                    isGreen ? 'bg-zinc-900' : 
-                    isYellow ? 'bg-amber-900' : 'bg-rose-950';
+    const bgColor = !isSuccess ? 'bg-rose-950' : 
+                    isFastLane ? 'bg-emerald-950 shadow-[inset_0_0_100px_rgba(16,185,129,0.3)]' : 
+                    'bg-zinc-900';
 
     return (
       <div className={`min-h-screen ${bgColor} flex flex-col items-center justify-center p-8 transition-colors duration-500`}>
         <div className="max-w-md w-full text-center space-y-8">
-          <div className={`w-32 h-32 ${isGreen ? 'bg-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.5)]' : isYellow ? 'bg-amber-600' : 'bg-rose-600'} rounded-full mx-auto flex items-center justify-center shadow-2xl animate-in zoom-in-50 duration-300`}>
-            {isGreen ? <Check size={80} color="white" strokeWidth={4} /> : isYellow ? <AlertTriangle size={80} color="white" /> : <X size={80} color="white" strokeWidth={4} />}
+          <div className={`w-32 h-32 ${isSuccess ? 'bg-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.5)]' : 'bg-rose-600'} rounded-full mx-auto flex items-center justify-center shadow-2xl animate-in zoom-in-50 duration-300`}>
+            {isSuccess ? <Check size={80} color="white" strokeWidth={4} /> : <X size={80} color="white" strokeWidth={4} />}
           </div>
 
           <div className="space-y-2">
             <h2 className={`text-5xl font-black uppercase italic tracking-tighter text-white leading-none ${isFastLane ? 'animate-pulse' : ''}`}>
-              {isFastLane ? 'FAST LANE' : result.message}
+              {isFastLane ? 'FAST LANE' : !isSuccess ? 'DENIED' : 'VALID ENTRY'}
             </h2>
-            {isFastLane && <p className="text-emerald-400 font-black text-xs uppercase tracking-[0.3em]">VALID PASS ✅</p>}
+            {isSuccess && <p className="text-emerald-400 font-black text-xs uppercase tracking-[0.3em]">{isFastLane ? 'SKIP THE LINE ✅' : 'TICKET VALID ✅'}</p>}
+            {!isSuccess && <p className="text-rose-400 font-black text-xs uppercase tracking-[0.3em]">{result.message || 'INVALID QR'}</p>}
           </div>
 
-          {result.customerName && (
+          {isSuccess && (
             <div className="bg-black/30 backdrop-blur-md rounded-3xl p-8 text-left space-y-4 border border-white/5 shadow-2xl">
-              <ResultRow label="Customer" value={result.customerName} />
+              <ResultRow label="Customer" value={customer} />
               <ResultRow label="Access Type" value={isFastLane ? '⚡ FAST LANE ENTRY' : '🎫 STANDARD'} />
-              {result.ticketType && <ResultRow label="Tier" value={result.ticketType} />}
+              {eventName && <ResultRow label="Event" value={eventName} />}
               
               {isFastLane && (
                 <div className="pt-4 border-t border-white/10">
-                   <div className="bg-emerald-500/20 p-4 rounded-2xl border border-emerald-500/30">
-                      <p className="text-emerald-400 text-center font-black uppercase italic tracking-widest text-sm">
+                   <div className="bg-emerald-500/20 p-4 rounded-2xl border border-emerald-500/30 text-center">
+                      <p className="text-emerald-400 font-black uppercase italic tracking-widest text-sm">
                          ➟ Send to Fast Lane
                       </p>
                    </div>

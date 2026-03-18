@@ -5,38 +5,69 @@ import { randomUUID } from 'crypto';
 const router = Router();
 const prisma = new PrismaClient();
 
-// Purchase a ticket / skip-line pass
-router.post('/purchase', async (req, res) => {
+// GET /tickets/:id - Unified fetch for tickets and skip-line passes
+router.get('/:id', async (req, res) => {
+  const { id } = req.params;
+
   try {
-    const { tierId, userId } = req.body;
-
-    // Inside a real app, integrate Stripe here.
-    const tier = await prisma.ticketTier.findUnique({ where: { id: tierId } });
-    if (!tier || tier.quantity <= 0) {
-      return res.status(400).json({ error: 'Ticket tier unavailable' });
-    }
-
-    const ticket = await prisma.$transaction(async (tx) => {
-      // Decrement inventory
-      await tx.ticketTier.update({
-        where: { id: tierId },
-        data: { quantity: tier.quantity - 1 },
-      });
-
-      // Create ticket
-      const newTicket = await tx.ticket.create({
-        data: {
-          tierId,
-          userId,
-          qrCode: `QR-${randomUUID()}`,
-          status: 'VALID',
-        },
-      });
-
-      return newTicket;
+    // 1. Try to find a standard Ticket
+    const ticket = await prisma.ticket.findFirst({
+      where: { OR: [{ id }, { qrCode: id }] },
+      include: { 
+        tier: { include: { event: { include: { venue: true } } } }, 
+        user: true 
+      }
     });
 
-    res.status(201).json(ticket);
+    if (ticket) {
+      return res.json({
+        id: ticket.id,
+        qrCode: ticket.qrCode,
+        status: ticket.status,
+        type: 'STANDARD',
+        venueName: ticket.tier.event.venue.name,
+        eventName: ticket.tier.event.name,
+        customerName: ticket.user.name || 'Guest',
+        purchasedAt: ticket.createdAt,
+      });
+    }
+
+    // 2. Try to find a LineSkipPass directly
+    let pass = await prisma.lineSkipPass.findFirst({
+      where: { OR: [{ id }, { qrCode: id }, { stripePaymentIntentId: id }] },
+      include: { event: { include: { venue: true } }, user: true }
+    });
+
+    // 3. Fallback: Search by Stripe Session ID via Order
+    if (!pass && (id.startsWith('cs_') || id.includes('_test_'))) {
+       const order = await prisma.order.findFirst({
+          where: { stripeSessionId: id },
+          include: { event: { include: { venue: true } }, user: true }
+       });
+       
+       if (order) {
+          pass = await prisma.lineSkipPass.findFirst({
+             where: { eventId: order.eventId, userId: order.userId },
+             orderBy: { createdAt: 'desc' },
+             include: { event: { include: { venue: true } }, user: true }
+          });
+       }
+    }
+
+    if (pass) {
+      return res.json({
+        id: pass.id,
+        qrCode: pass.qrCode,
+        status: pass.status,
+        type: 'FAST_LANE',
+        venueName: pass.event.venue.name,
+        eventName: pass.event.name,
+        customerName: pass.user.name || 'Guest',
+        purchasedAt: pass.createdAt,
+      });
+    }
+
+    res.status(404).json({ error: 'Ticket or Pass not found' });
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Internal server error' });
@@ -69,55 +100,64 @@ router.post('/scan', async (req, res) => {
     const { qrCode, venueId } = req.body; // In real app, derived from scanner's token
     const scannerUserId = 'placeholder-scanner-id';
     
-    let ticket = await prisma.ticket.findUnique({ 
+    let ticket = await prisma.ticket.findFirst({ 
       where: { qrCode },
       include: {
         user: true,
         tier: { include: { event: true } }
       }
     });
-    
+
+    let pass = null;
     if (!ticket) {
-      if (qrCode === 'QR-12345') {
-          // MVP Hack: Mock scan triggered, create the ticket!
-          const tier = await prisma.ticketTier.findFirst({ include: { event: true }});
-          const user = await prisma.user.findFirst();
-          if (tier && user) {
-              ticket = await prisma.ticket.create({
-                  data: { qrCode: 'QR-12345', status: 'VALID', tierId: tier.id, userId: user.id },
-                  include: { user: true, tier: { include: { event: true } } }
-              });
-          } else {
-              return res.status(404).json({ error: 'Ticket not found and missing seed data' });
-          }
-      } else {
-         return res.status(404).json({ error: 'Ticket not found' });
-      }
+       pass = await prisma.lineSkipPass.findFirst({
+         where: { qrCode },
+         include: { user: true, event: true }
+       });
     }
     
-    if (ticket.status !== 'VALID') {
+    if (!ticket && !pass) {
+       return res.status(404).json({ error: 'Pass or Ticket not found' });
+    }
+    
+    if (ticket && ticket.status !== 'VALID') {
       return res.status(400).json({ error: `Ticket already ${ticket.status}` });
     }
 
-    const processedTicket = await prisma.$transaction(async (tx) => {
-      const updatedTicket = await tx.ticket.update({
-        where: { id: ticket!.id },
-        data: { status: 'USED' },
-        include: { user: true, tier: { include: { event: true } } }
-      });
+    if (pass && pass.status !== 'ACTIVE') {
+      return res.status(400).json({ error: `Pass already ${pass.status}` });
+    }
 
-      await tx.checkIn.create({
-        data: {
-           ticketId: updatedTicket.id,
-           venueId: venueId || updatedTicket.tier.event.venueId,
-           scannerUserId
-        }
-      });
+    const processedResult = await prisma.$transaction(async (tx) => {
+      if (ticket) {
+        const updatedTicket = await tx.ticket.update({
+          where: { id: ticket.id },
+          data: { status: 'USED' },
+          include: { user: true, tier: { include: { event: true } } }
+        });
 
-      return updatedTicket;
+        await tx.checkIn.create({
+          data: {
+             ticketId: updatedTicket.id,
+             venueId: venueId || updatedTicket.tier.event.venueId,
+             scannerUserId
+          }
+        });
+        return { success: true, ticket: updatedTicket, type: 'STANDARD' };
+      } else {
+        const updatedPass = await tx.lineSkipPass.update({
+          where: { id: pass!.id },
+          data: { status: 'USED', usedAt: new Date() },
+          include: { user: true, event: true }
+        });
+        
+        // Skip check-in record for now to avoid FK issues with ticketId
+        // In a real app we'd have a unified Entry record
+        return { success: true, pass: updatedPass, type: 'FAST_LANE' };
+      }
     });
 
-    res.json({ success: true, ticket: processedTicket });
+    res.json(processedResult);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Internal server error' });
