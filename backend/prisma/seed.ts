@@ -1,170 +1,138 @@
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
-
 const prisma = new PrismaClient();
 
-async function seed() {
-  console.log('🌱 Seeding Nightflow database...\n');
+async function main() {
+  console.log('🌱 Seeding Nightflow Mock Data...');
 
-  // 1. Create test users
-  const hashedPassword = await bcrypt.hash('nightflow123', 10);
-
-  const venueOwner = await prisma.user.upsert({
-    where: { email: 'venue@nightflow.app' },
+  // 1. Create a Default Admin/Owner if not exists
+  const owner = await prisma.user.upsert({
+    where: { email: 'owner@thegrandsf.com' },
     update: {},
     create: {
-      email: 'venue@nightflow.app',
-      name: 'SF Venue Owner',
-      passwordHash: hashedPassword,
+      email: 'owner@thegrandsf.com',
+      passwordHash: '$2b$10$YourHashedPasswordHere', // placeholder
+      name: 'SF Nightlife Group',
       role: 'VENUE_OWNER',
     },
   });
 
-  const customer = await prisma.user.upsert({
-    where: { email: 'customer@nightflow.app' },
-    update: {},
-    create: {
-      email: 'customer@nightflow.app',
-      name: 'Test Customer',
-      passwordHash: hashedPassword,
-      role: 'CUSTOMER',
-    },
-  });
-
-  console.log('✅ Users created:', venueOwner.email, customer.email);
-
-  // Admin user
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@nightflow.app' },
-    update: {},
-    create: {
-      email: 'admin@nightflow.app',
-      name: 'Nightflow Admin',
-      passwordHash: hashedPassword,
-      role: 'ADMIN',
-    },
-  });
-  console.log('✅ Admin created:', admin.email);
-
-  // 2. Create test venue
-  const venue = await prisma.venue.upsert({
-    where: { id: 'seed-venue-sf' },
-    update: {},
-    create: {
+  // 2. Create Venues
+  const venues = [
+    {
       id: 'seed-venue-sf',
       name: 'The Grand SF',
-      description: 'San Francisco\'s premier nightlife destination. Three floors, world-class DJs.',
-      location: '520 4th Street, San Francisco',
+      location: '520 4th St, San Francisco, CA',
       city: 'San Francisco',
-      state: 'CA',
-      ownerId: venueOwner.id,
+      ownerId: owner.id,
+      maxLineSkipPerHour: 50,
+      maxFastLanePercent: 0.25,
     },
-  });
-
-  console.log('✅ Venue created:', venue.name);
-
-  // 3. Create test events
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(22, 0, 0, 0);
-
-  const nextWeek = new Date();
-  nextWeek.setDate(nextWeek.getDate() + 7);
-  nextWeek.setHours(21, 0, 0, 0);
-
-  const event1 = await prisma.event.upsert({
-    where: { slug: 'neon-nights-sf' },
-    update: {},
-    create: {
-      name: 'Neon Nights SF',
-      venueId: venue.id,
-      date: tomorrow,
-      description: 'The biggest electronic music event of the month. Featuring DJ Shadow and Diplo.',
-      capacity: 500,
+    {
+      id: 'seed-venue-temple',
+      name: 'Temple Nightclub',
+      location: '540 Howard St, San Francisco, CA',
       city: 'San Francisco',
-      slug: 'neon-nights-sf',
+      ownerId: owner.id,
+      maxLineSkipPerHour: 80,
     },
-  });
-
-  const event2 = await prisma.event.upsert({
-    where: { slug: 'sf-test-party' },
-    update: {},
-    create: {
-      name: 'Bay Area Launch Party',
-      venueId: venue.id,
-      date: nextWeek,
-      description: 'Nightflow official launch party! Free drinks for the first 50 attendees.',
-      capacity: 300,
+    {
+      id: 'seed-venue-audio',
+      name: 'Audio SF',
+      location: '316 11th St, San Francisco, CA',
       city: 'San Francisco',
-      slug: 'sf-test-party',
+      ownerId: owner.id,
+      maxLineSkipPerHour: 30,
     },
-  });
-
-  console.log('✅ Events created:', event1.name, event2.name);
-
-  // 4. Create ticket tiers
-  const tiers = [
-    { eventId: event1.id, name: 'General Admission', price: 25, quantity: 400 },
-    { eventId: event1.id, name: 'Skip-the-Line', price: 50, quantity: 75 },
-    { eventId: event1.id, name: 'VIP Table', price: 150, quantity: 25 },
-    { eventId: event2.id, name: 'Early Bird', price: 15, quantity: 200 },
-    { eventId: event2.id, name: 'General Admission', price: 30, quantity: 100 },
+    {
+      id: 'seed-venue-halcyon',
+      name: 'Halcyon SF',
+      location: '314 11th St, San Francisco, CA',
+      city: 'San Francisco',
+      ownerId: owner.id,
+    }
   ];
 
-  for (const tier of tiers) {
-    await prisma.ticketTier.upsert({
-      where: { id: `seed-tier-${tier.eventId}-${tier.name.replace(/\s+/g, '-').toLowerCase()}` },
-      update: {},
-      create: {
-        id: `seed-tier-${tier.eventId}-${tier.name.replace(/\s+/g, '-').toLowerCase()}`,
-        ...tier,
-      },
+  for (const v of venues) {
+    await prisma.venue.upsert({
+      where: { id: v.id },
+      update: v,
+      create: v,
     });
   }
 
-  console.log('✅ Ticket tiers created:', tiers.length, 'tiers');
+  // 3. Create Events for Tonight
+  const tonight = new Date();
+  tonight.setHours(22, 0, 0, 0); // 10 PM
 
-  // 5. Create a promoter with a ref link
-  const promoter = await prisma.promoter.upsert({
-    where: { userId: customer.id },
-    update: {},
-    create: {
-      userId: customer.id,
-      commissionRate: 0.15,
+  const events = [
+    {
+      id: 'event-neon-nights',
+      venueId: 'seed-venue-sf',
+      name: 'Neon Nights SF',
+      date: tonight,
+      slug: 'neon-nights-sf',
+      description: 'The ultimate neon experience in the heart of SoMa.',
+      waitTimeMinutes: 45,
+      fastLanePrice: 25,
+      fastLaneCapacity: 150,
+      fastLaneSold: 42,
+      capacity: 1000,
     },
-  });
-
-  const refCode = 'PROMO-SF-2026';
-  await prisma.promoterLink.upsert({
-    where: { refCode },
-    update: {},
-    create: {
-      promoterId: promoter.id,
-      eventId: event2.id,
-      refCode,
+    {
+      id: 'event-cyberrave',
+      venueId: 'seed-venue-temple',
+      name: 'Cyberrave 2026',
+      date: tonight,
+      slug: 'cyberrave-2026',
+      description: 'Futuristic beats and immersive laser shows.',
+      waitTimeMinutes: 60,
+      fastLanePrice: 40,
+      fastLaneCapacity: 200,
+      fastLaneSold: 124,
+      capacity: 1200,
     },
-  });
+    {
+      id: 'event-deep-house',
+      venueId: 'seed-venue-audio',
+      name: 'Deep House Sessions',
+      date: tonight,
+      slug: 'deep-house-sessions',
+      description: 'Soulful rhythms and underground vibes.',
+      waitTimeMinutes: 20,
+      fastLanePrice: 15,
+      fastLaneCapacity: 80,
+      fastLaneSold: 12,
+      capacity: 400,
+    },
+    {
+      id: 'event-techno',
+      venueId: 'seed-venue-halcyon',
+      name: 'Techno Tuesdays',
+      date: tonight,
+      slug: 'techno-tuesdays',
+      description: 'Heavy bass and dark melodies all night long.',
+      waitTimeMinutes: 35,
+      fastLanePrice: 20,
+      fastLaneCapacity: 100,
+      fastLaneSold: 28,
+      capacity: 500,
+    }
+  ];
 
-  console.log('✅ Promoter created with refCode:', refCode);
-  console.log(`   Share URL: /events/sf-test-party?ref=${refCode}\n`);
+  for (const e of events) {
+    await prisma.event.upsert({
+      where: { id: e.id },
+      update: e,
+      create: e,
+    });
+  }
 
-  // Summary
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('🎉 Seeding complete!\n');
-  console.log('Test Accounts:');
-  console.log('  Venue Owner: venue@nightflow.app / nightflow123');
-  console.log('  Customer:    customer@nightflow.app / nightflow123');
-  console.log('\nTest Events:');
-  console.log(`  ${event1.name} → /events/${event1.slug}`);
-  console.log(`  ${event2.name} → /events/${event2.slug}`);
-  console.log(`\nPromoter Link: /events/sf-test-party?ref=${refCode}`);
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log('✅ Seed successful! Venues and Tonight events are live.');
 }
 
-seed()
+main()
   .catch((e) => {
-    console.error('❌ Seed failed:', e);
+    console.error(e);
     process.exit(1);
   })
   .finally(async () => {
