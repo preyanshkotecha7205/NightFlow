@@ -13,7 +13,6 @@ import analyticsRoutes from './routes/analytics';
 import adminRoutes from './routes/admin';
 import lineSkipRoutes from './routes/lineSkip';
 import fastLaneRoutes from './routes/fastLane';
-import adminSeedRoutes from './routes/adminSeed';
 
 // Load environment-specific config
 const envFile = process.env.NODE_ENV ? `.env.${process.env.NODE_ENV}` : '.env';
@@ -48,7 +47,6 @@ app.use('/analytics', analyticsRoutes);
 app.use('/admin', adminRoutes);
 app.use('/line-skip', lineSkipRoutes);
 app.use('/fast-lane', fastLaneRoutes);
-app.use('/seed-data', adminSeedRoutes);
 
 app.get('/health', (req, res) => {
   res.json({

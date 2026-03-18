@@ -12,7 +12,6 @@ import analyticsRoutes from '../src/routes/analytics';
 import adminRoutes from '../src/routes/admin';
 import lineSkipRoutes from '../src/routes/lineSkip';
 import fastLaneRoutes from '../src/routes/fastLane';
-import adminSeedRoutes from '../src/routes/adminSeed';
 
 dotenv.config();
 
@@ -36,7 +35,6 @@ app.use('/analytics', analyticsRoutes);
 app.use('/admin', adminRoutes);
 app.use('/line-skip', lineSkipRoutes);
 app.use('/fast-lane', fastLaneRoutes);
-app.use('/seed-data', adminSeedRoutes);
 
 app.get('/health', (req, res) => {
   res.json({
