@@ -27,7 +27,17 @@ router.get('/seed', async (req, res) => {
       },
     });
 
-    // 2. Create Venues
+    // 2. Clean up existing mock data to avoid unique constraint issues
+    const venueIds = ['seed-venue-sf', 'seed-venue-temple', 'seed-venue-audio', 'seed-venue-halcyon', 'seed-venue-1015'];
+    const eventIds = ['event-neon-nights', 'event-cyberrave', 'event-deep-house', 'event-techno-tuesday', 'event-bass-quake'];
+
+    await prisma.lineSkipPass.deleteMany({ where: { eventId: { in: eventIds } } });
+    await prisma.ticket.deleteMany({ where: { tier: { eventId: { in: eventIds } } } });
+    await prisma.ticketTier.deleteMany({ where: { eventId: { in: eventIds } } });
+    await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
+    await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
+
+    // 3. Create Venues
     const venues = [
       {
         id: 'seed-venue-sf',
@@ -68,14 +78,10 @@ router.get('/seed', async (req, res) => {
     ];
 
     for (const v of venues) {
-      await prisma.venue.upsert({
-        where: { id: v.id },
-        update: v,
-        create: v,
-      });
+      await prisma.venue.create({ data: v });
     }
 
-    // 3. Create Events for Tonight
+    // 4. Create Events for Tonight
     const tonight = new Date();
     tonight.setHours(22, 0, 0, 0);
 
@@ -143,11 +149,7 @@ router.get('/seed', async (req, res) => {
     ];
 
     for (const e of events) {
-      await prisma.event.upsert({
-        where: { id: e.id },
-        update: e,
-        create: e,
-      });
+      await prisma.event.create({ data: e });
     }
 
     res.json({ message: 'Seeding successful!', venues: venues.length, events: events.length });
