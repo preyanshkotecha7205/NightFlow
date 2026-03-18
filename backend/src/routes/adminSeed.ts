@@ -27,14 +27,25 @@ router.get('/seed', async (req, res) => {
       },
     });
 
-    // 2. Clean up existing mock data to avoid unique constraint issues
+    // 2. Clean up existing mock data to avoid unique constraint and FK issues
     const venueIds = ['seed-venue-sf', 'seed-venue-temple', 'seed-venue-audio', 'seed-venue-halcyon', 'seed-venue-1015'];
-    const eventIds = ['event-neon-nights', 'event-cyberrave', 'event-deep-house', 'event-techno-tuesday', 'event-bass-quake'];
+    
+    // First, clear everything referencing events of these venues
+    await prisma.lineSkipPass.deleteMany({ where: { venueId: { in: venueIds } } });
+    await prisma.checkIn.deleteMany({ where: { venueId: { in: venueIds } } });
+    
+    // Clear tickets and orders related to these venues' events
+    const existingEvents = await prisma.event.findMany({ where: { venueId: { in: venueIds } }, select: { id: true } });
+    const existingEventIds = existingEvents.map(e => e.id);
+    
+    if (existingEventIds.length > 0) {
+      await prisma.ticket.deleteMany({ where: { tier: { eventId: { in: existingEventIds } } } });
+      await prisma.ticketTier.deleteMany({ where: { eventId: { in: existingEventIds } } });
+      await prisma.order.deleteMany({ where: { eventId: { in: existingEventIds } } });
+      await prisma.event.deleteMany({ where: { id: { in: existingEventIds } } });
+    }
 
-    await prisma.lineSkipPass.deleteMany({ where: { eventId: { in: eventIds } } });
-    await prisma.ticket.deleteMany({ where: { tier: { eventId: { in: eventIds } } } });
-    await prisma.ticketTier.deleteMany({ where: { eventId: { in: eventIds } } });
-    await prisma.event.deleteMany({ where: { id: { in: eventIds } } });
+    // Now safe to delete venues
     await prisma.venue.deleteMany({ where: { id: { in: venueIds } } });
 
     // 3. Create Venues
