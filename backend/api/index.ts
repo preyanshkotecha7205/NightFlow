@@ -12,6 +12,7 @@ import analyticsRoutes from '../src/routes/analytics';
 import adminRoutes from '../src/routes/admin';
 import lineSkipRoutes from '../src/routes/lineSkip';
 import fastLaneRoutes from '../src/routes/fastLane';
+import demoRoutes from '../src/routes/demo';
 
 dotenv.config();
 
@@ -35,6 +36,7 @@ app.use('/analytics', analyticsRoutes);
 app.use('/admin', adminRoutes);
 app.use('/line-skip', lineSkipRoutes);
 app.use('/fast-lane', fastLaneRoutes);
+app.use('/demo', demoRoutes);
 
 app.get('/health', (req, res) => {
   res.json({
