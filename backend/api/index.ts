@@ -51,4 +51,19 @@ app.get('/', (req, res) => {
   res.json({ message: 'Nightflow API is running', docs: '/health' });
 });
 
+// Global Error Handler
+app.use((err: any, req: any, res: any, next: any) => {
+  console.error('SERVER_CRASH_LOG:', {
+    message: err.message,
+    stack: err.stack,
+    path: req.path,
+    method: req.method
+  });
+  res.status(500).json({ 
+    error: 'Internal Server Error', 
+    details: err.message,
+    crash: true 
+  });
+});
+
 export default app;
