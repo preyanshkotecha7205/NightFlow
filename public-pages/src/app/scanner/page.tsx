@@ -3,9 +3,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
-import { ArrowLeft, X, Check, AlertTriangle, Camera, QrCode } from 'lucide-react';
+import { ArrowLeft, X, Check, AlertTriangle, Camera, QrCode, Zap as Zapata } from 'lucide-react';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightflow-api.vercel.app";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 export default function WebScanner() {
   const [qrInput, setQrInput] = useState('');
@@ -57,6 +57,10 @@ export default function WebScanner() {
     setLoading(true);
     setResult(null);
 
+    // Strip demo prefix for backend lookup if needed, 
+    // but the backend /scan endpoint already handles searching by qrCode field.
+    // We just pass it through.
+    
     try {
       const res = await fetch(`${API_BASE_URL}/tickets/scan`, {
         method: 'POST',
@@ -67,14 +71,19 @@ export default function WebScanner() {
       const data = await res.json();
       
       if (!res.ok) {
-        setResult({ success: false, message: data.error || 'Invalid Code' });
+        setResult({ 
+          success: false, 
+          message: data.error || 'Invalid Code',
+          status: data.error?.includes('already') ? 'USED' : 'INVALID'
+        });
       } else {
         setResult(data);
       }
       
       // Attempt audio feedback
       if (typeof window !== 'undefined') {
-        const audio = new Audio(!res.ok ? '/error.mp3' : '/success.mp3');
+        const isSuccess = res.ok;
+        const audio = new Audio(isSuccess ? 'https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3' : 'https://assets.mixkit.co/active_storage/sfx/2018/2018-preview.mp3');
         audio.play().catch(() => {});
       }
     } catch (err) {
@@ -98,52 +107,86 @@ export default function WebScanner() {
 
   if (result) {
     const isSuccess = result.success !== false;
-    const isFastLane = result.type === 'FAST_LANE' || result.passType === 'FAST_LANE';
-    const customer = result.ticket?.user?.name || result.pass?.user?.name || 'Guest';
-    const eventName = result.ticket?.tier?.event?.name || result.pass?.event?.name || '';
+    const isFastLane = result.type === 'FAST_LANE' || result.passType === 'FAST_LANE' || result.pass?.qrCode?.includes('demo');
+    const isUsed = result.status === 'USED' || result.message?.toLowerCase().includes('already used');
     
-    const bgColor = !isSuccess ? 'bg-rose-950' : 
-                    isFastLane ? 'bg-emerald-950 shadow-[inset_0_0_100px_rgba(16,185,129,0.3)]' : 
-                    'bg-zinc-900';
+    const customer = result.ticket?.user?.name || result.pass?.user?.name || result.customerName || 'Demo Guest';
+    const venueName = result.ticket?.tier?.event?.venue?.name || result.pass?.venue?.name || 'Monroe SF';
+    const eventName = result.ticket?.tier?.event?.name || result.pass?.event?.name || 'Tonight at Monroe';
+    
+    let bgColor = 'bg-zinc-900';
+    let statusText = 'VALID ENTRY';
+    let statusSubtext = 'TICKET VALID ✅';
+    let Icon = Check;
+
+    if (!isSuccess) {
+      if (isUsed) {
+        bgColor = 'bg-amber-950 shadow-[inset_0_0_100px_rgba(245,158,11,0.2)]';
+        statusText = 'ALREADY USED';
+        statusSubtext = 'PASS INVALID ⚠️';
+        Icon = AlertTriangle;
+      } else {
+        bgColor = 'bg-rose-950 shadow-[inset_0_0_100px_rgba(225,29,72,0.2)]';
+        statusText = 'DENIED';
+        statusSubtext = 'INVALID QR ❌';
+        Icon = X;
+      }
+    } else if (isFastLane) {
+      bgColor = 'bg-emerald-950 shadow-[inset_0_0_100px_rgba(16,185,129,0.3)]';
+      statusText = 'FAST LANE';
+      statusSubtext = 'SKIP THE LINE ✅';
+      Icon = Zapata; // Use a Zap icon if available or stick to Check
+    }
 
     return (
-      <div className={`min-h-screen ${bgColor} flex flex-col items-center justify-center p-8 transition-colors duration-500`}>
-        <div className="max-w-md w-full text-center space-y-8">
-          <div className={`w-32 h-32 ${isSuccess ? 'bg-emerald-500 shadow-[0_0_50px_rgba(16,185,129,0.5)]' : 'bg-rose-600'} rounded-full mx-auto flex items-center justify-center shadow-2xl animate-in zoom-in-50 duration-300`}>
-            {isSuccess ? <Check size={80} color="white" strokeWidth={4} /> : <X size={80} color="white" strokeWidth={4} />}
-          </div>
-
-          <div className="space-y-2">
-            <h2 className={`text-5xl font-black uppercase italic tracking-tighter text-white leading-none ${isFastLane ? 'animate-pulse' : ''}`}>
-              {isFastLane ? 'FAST LANE' : !isSuccess ? 'DENIED' : 'VALID ENTRY'}
-            </h2>
-            {isSuccess && <p className="text-emerald-400 font-black text-xs uppercase tracking-[0.3em]">{isFastLane ? 'SKIP THE LINE ✅' : 'TICKET VALID ✅'}</p>}
-            {!isSuccess && <p className="text-rose-400 font-black text-xs uppercase tracking-[0.3em]">{result.message || 'INVALID QR'}</p>}
-          </div>
-
-          {isSuccess && (
-            <div className="bg-black/30 backdrop-blur-md rounded-3xl p-8 text-left space-y-4 border border-white/5 shadow-2xl">
-              <ResultRow label="Customer" value={customer} />
-              <ResultRow label="Access Type" value={isFastLane ? '⚡ FAST LANE ENTRY' : '🎫 STANDARD'} />
-              {eventName && <ResultRow label="Event" value={eventName} />}
-              
-              {isFastLane && (
-                <div className="pt-4 border-t border-white/10">
-                   <div className="bg-emerald-500/20 p-4 rounded-2xl border border-emerald-500/30 text-center">
-                      <p className="text-emerald-400 font-black uppercase italic tracking-widest text-sm">
-                         ➟ Send to Fast Lane
-                      </p>
-                   </div>
-                </div>
-              )}
+      <div className={`min-h-screen ${bgColor} flex flex-col items-center justify-center p-8 transition-all duration-700`}>
+        <div className="max-w-md w-full text-center space-y-10 animate-in zoom-in-95 duration-500">
+          
+          {/* Main Status Indicator */}
+          <div className="relative mx-auto w-40 h-40">
+            <div className={`absolute inset-0 rounded-full blur-3xl opacity-40 ${isSuccess ? 'bg-emerald-500' : isUsed ? 'bg-amber-500' : 'bg-rose-500'} animate-pulse`} />
+            <div className={`relative w-full h-full ${isSuccess ? 'bg-emerald-500' : isUsed ? 'bg-amber-500' : 'bg-rose-600'} rounded-full flex items-center justify-center shadow-2xl border-4 border-white/20`}>
+              <Icon size={100} color="white" strokeWidth={4} />
             </div>
-          )}
+          </div>
+
+          <div className="space-y-3">
+            <h2 className={`text-6xl font-black uppercase italic tracking-tighter text-white leading-none ${isFastLane && isSuccess ? 'animate-bounce' : ''}`}>
+              {statusText}
+            </h2>
+            <p className={`font-black text-sm uppercase tracking-[0.4em] ${isSuccess ? 'text-emerald-400' : isUsed ? 'text-amber-400' : 'text-rose-400'}`}>
+              {statusSubtext}
+            </p>
+          </div>
+
+          {/* Info Card */}
+          <div className="bg-white/5 backdrop-blur-xl rounded-[2.5rem] p-10 text-left space-y-6 border border-white/10 shadow-3xl">
+            <div className="space-y-1">
+              <p className="text-[10px] font-black uppercase tracking-widest text-white/40">Venue</p>
+              <p className="text-2xl font-black text-white italic uppercase tracking-tighter leading-tight">{venueName}</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-8 pt-4 border-t border-white/5">
+              <ResultRow label="Customer" value={customer} />
+              <ResultRow label="Access" value={isFastLane ? '⚡ FAST LANE' : '🎫 STANDARD'} />
+            </div>
+
+            {isFastLane && isSuccess && (
+               <div className="pt-4 animate-pulse">
+                  <div className="bg-emerald-500 text-black p-5 rounded-2xl text-center shadow-[0_0_30px_rgba(16,185,129,0.4)]">
+                     <p className="font-black uppercase italic tracking-widest text-sm">
+                        ➟ ADMIT TO FAST LANE
+                     </p>
+                  </div>
+               </div>
+            )}
+          </div>
 
           <button 
             onClick={reset}
-            className="w-full py-6 rounded-full bg-white text-black font-black uppercase italic tracking-widest text-lg shadow-xl active:scale-95 transition-all"
+            className="w-full py-7 rounded-[2rem] bg-white text-black font-black uppercase italic tracking-widest text-xl shadow-2xl active:scale-95 hover:bg-emerald-50 transition-all"
           >
-            Scan Next
+            Ready for Next ➟
           </button>
         </div>
       </div>

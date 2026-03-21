@@ -48,33 +48,35 @@ export default function FastLanePassPage() {
     </div>
   );
 
-  const isValid = pass?.status === 'VALID';
+  const isValid = pass?.status === 'VALID' || pass?.status === 'ACTIVE';
 
   return (
-    <div className={`min-h-screen flex flex-col ${isValid ? 'bg-emerald-950' : 'bg-rose-950'} transition-colors duration-500`}>
+    <div className={`min-h-screen flex flex-col bg-black transition-colors duration-500`}>
       {/* Visual Feedback Bar */}
-      <div className={`h-1.5 w-full ${isValid ? 'bg-emerald-400' : 'bg-rose-400'} animate-pulse`} />
+      <div className={`h-2 w-full ${isValid ? 'bg-[var(--accent-cyan)] shadow-[0_0_20px_rgba(0,255,204,0.5)]' : 'bg-rose-500'} animate-pulse`} />
 
-      <main className="flex-1 p-6 flex flex-col items-center justify-center space-y-8">
+      <main className="flex-1 p-8 flex flex-col items-center justify-center space-y-10">
         {/* Pass Header */}
-        <div className="text-center space-y-2">
-           <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full ${isValid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'} border border-current mb-4`}>
-             {isValid ? <Zap size={14} fill="currentColor" /> : <ShieldAlert size={14} />}
-             <span className="text-[10px] font-black uppercase tracking-widest">{pass?.type || 'FAST LANE'} PASS</span>
+        <div className="text-center space-y-3">
+           <div className={`inline-flex items-center gap-2 px-5 py-2 rounded-full ${isValid ? 'bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)] border-[var(--accent-cyan)]/30' : 'bg-rose-500/10 text-rose-400 border-rose-500/30'} border mb-6`}>
+             <Zap size={14} fill="currentColor" />
+             <span className="text-[10px] font-black uppercase tracking-[0.3em]">FAST LANE PASS</span>
            </div>
-           <h1 className="text-4xl font-black uppercase italic tracking-tighter text-white leading-none">
-             {pass?.venueName || "VENUE"}
+           <h1 className="text-6xl font-black uppercase italic tracking-tighter text-white leading-[0.8]">
+             {pass?.venueName || "Monroe SF"}
            </h1>
-           <p className="text-white/60 font-bold text-sm tracking-widest uppercase">{pass?.eventName || "EVENT"}</p>
+           <p className="text-[var(--accent-cyan)] font-black text-xs tracking-[0.4em] uppercase opacity-80 pt-2">
+             {pass?.eventName || "TONIGHT AT MONROE"}
+           </p>
         </div>
 
-        {/* The QR Container - High Contrast for Scanners */}
+        {/* The QR Container - ULTRA HIGH CONTRAST */}
         <div className="relative group">
-           <div className={`absolute -inset-4 rounded-[3rem] blur-2xl opacity-20 ${isValid ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-           <div className="relative bg-white p-8 rounded-[2.5rem] shadow-2xl">
+           <div className={`absolute -inset-10 rounded-full blur-[100px] opacity-20 ${isValid ? 'bg-[var(--accent-cyan)]' : 'bg-rose-500'}`} />
+           <div className="relative bg-white p-10 rounded-[3rem] shadow-[0_0_80px_rgba(0,255,204,0.15)] scale-105">
               <QRCodeSVG 
-                value={pass?.id || "NIGHTFLOW-PASS"} 
-                size={220}
+                value={pass?.qrCode || pass?.id || "NIGHTFLOW-PASS"} 
+                size={240}
                 level="H"
                 includeMargin={false}
               />
@@ -82,23 +84,22 @@ export default function FastLanePassPage() {
         </div>
 
         {/* Status Indicator */}
-        <div className="text-center space-y-4">
-           <div>
-             <h2 className={`text-4xl font-black uppercase tracking-tighter ${isValid ? 'text-emerald-400' : 'text-rose-400'}`}>
+        <div className="text-center space-y-6 w-full max-w-xs">
+           <div className="space-y-1">
+             <h2 className={`text-5xl font-black uppercase tracking-tighter italic ${isValid ? 'text-white' : 'text-rose-500'}`}>
                {isValid ? 'ENTRY VALID' : 'ALREADY USED'}
              </h2>
-             <p className="text-white/40 text-xs font-black uppercase tracking-widest mt-1">Present to entry staff</p>
+             <div className="h-1 w-20 bg-[var(--accent-cyan)] mx-auto rounded-full opacity-50" />
            </div>
            
-           <div className="flex items-center justify-center gap-6 pt-4">
-              <div className="text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1">Customer</p>
-                <p className="font-bold text-sm text-white">{pass?.customerName || "GUEST"}</p>
+           <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
+              <div className="text-left">
+                <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1">Guest</p>
+                <p className="font-bold text-sm text-white truncate">{pass?.customerName || "DEMO GUEST"}</p>
               </div>
-              <div className="w-px h-8 bg-white/10" />
-              <div className="text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1">Pass Type</p>
-                <p className="font-bold text-sm text-[var(--accent-cyan)]">{isValid ? 'FAST LANE' : 'USED'}</p>
+              <div className="text-right">
+                <p className="text-[10px] font-black uppercase tracking-widest text-white/40 mb-1">Tier</p>
+                <p className="font-bold text-sm text-[var(--accent-cyan)]">FAST LANE</p>
               </div>
            </div>
         </div>
