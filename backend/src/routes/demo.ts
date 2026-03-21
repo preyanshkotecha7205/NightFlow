@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { PrismaClient, LineSkipStatus } from '@prisma/client';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -71,7 +71,7 @@ router.post('/create-pass', async (req, res) => {
     }
 
     // 4. Create the Fast Lane Pass instantly
-    const passId = uuidv4();
+    const passId = randomUUID();
     const qrCodeData = `nightflow-demo-pass:${passId}`;
 
     const pass = await prisma.lineSkipPass.create({

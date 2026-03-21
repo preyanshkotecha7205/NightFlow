@@ -63,10 +63,18 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
       return res.status(400).json({ error: 'Fast Lane is sold out' });
     }
 
-    // 1. Create a pending Order in the database for financial tracking
+    // 1. Ensure a valid User ID (use demo user as fallback for frictionless guest checkout)
+    let effectiveUserId = userId;
+    if (!effectiveUserId || effectiveUserId === 'customer-placeholder-id' || effectiveUserId === 'anonymous') {
+      const demoUser = await prisma.user.findFirst({
+        where: { email: 'demo-user@nightflow.app' }
+      });
+      effectiveUserId = demoUser?.id || userId;
+    }
+
     const order = await prisma.order.create({
       data: {
-        userId: userId || 'anonymous', // placeholder or guest
+        userId: effectiveUserId,
         eventId: event.id,
         paymentStatus: 'PENDING',
         totalAmount: event.fastLanePrice,
