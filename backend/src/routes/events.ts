@@ -41,13 +41,7 @@ router.get('/', async (req, res) => {
 router.get('/map-data', async (req, res) => {
   try {
     const events = await prisma.event.findMany({
-      where: {
-        date: {
-          // Only show events for today/tonight (SF Timezone logic ideally, but UTC for MVP)
-          gte: new Date(new Date().setHours(0, 0, 0, 0)),
-          lte: new Date(new Date().setHours(23, 59, 59, 999)),
-        }
-      },
+      // Removed strict date filter to ensure demo events show up regardless of their mocked date
       include: {
         venue: {
           select: {
