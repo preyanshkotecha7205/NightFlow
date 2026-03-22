@@ -37,6 +37,56 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /events/map-data - High-density telemetry for the Live Map
+router.get('/map-data', async (req, res) => {
+  try {
+    const events = await prisma.event.findMany({
+      where: {
+        date: {
+          // Only show events for today/tonight (SF Timezone logic ideally, but UTC for MVP)
+          gte: new Date(new Date().setHours(0, 0, 0, 0)),
+          lte: new Date(new Date().setHours(23, 59, 59, 999)),
+        }
+      },
+      include: {
+        venue: {
+          select: {
+            id: true,
+            name: true,
+            geoCoordinates: true,
+            city: true,
+          }
+        }
+      }
+    });
+
+    const mapData = events.map(event => {
+      // Parse "lat,lng" string from database or use default SoMa SF coordinate
+      const [lat, lng] = (event.venue.geoCoordinates || "37.7749,-122.4194").split(',').map(Number);
+      
+      return {
+        venueId: event.venue.id,
+        eventId: event.id,
+        name: event.venue.name,
+        eventName: event.name,
+        lat,
+        lng,
+        waitTimeMinutes: event.waitTimeMinutes,
+        fastLanePrice: event.fastLanePrice,
+        fastLaneSold: event.fastLaneSold,
+        // Mock crowd level based on wait time and sales for heatmap intensity
+        crowdLevel: Math.min(1, (event.waitTimeMinutes / 60) + (event.fastLaneSold / 100)),
+        slug: event.slug,
+      };
+    });
+
+    res.json(mapData);
+  } catch (error) {
+    console.error('Map data error:', error);
+    res.status(500).json({ error: 'Failed to fetch map data' });
+  }
+});
+
 // Get single event by ID
 router.get('/:id', async (req, res) => {
   try {
@@ -123,54 +173,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// GET /events/map-data - High-density telemetry for the Live Map
-router.get('/map-data', async (req, res) => {
-  try {
-    const events = await prisma.event.findMany({
-      where: {
-        date: {
-          // Only show events for today/tonight (SF Timezone logic ideally, but UTC for MVP)
-          gte: new Date(new Date().setHours(0, 0, 0, 0)),
-          lte: new Date(new Date().setHours(23, 59, 59, 999)),
-        }
-      },
-      include: {
-        venue: {
-          select: {
-            id: true,
-            name: true,
-            geoCoordinates: true,
-            city: true,
-          }
-        }
-      }
-    });
-
-    const mapData = events.map(event => {
-      // Parse "lat,lng" string from database or use default SoMa SF coordinate
-      const [lat, lng] = (event.venue.geoCoordinates || "37.7749,-122.4194").split(',').map(Number);
-      
-      return {
-        venueId: event.venue.id,
-        eventId: event.id,
-        name: event.venue.name,
-        eventName: event.name,
-        lat,
-        lng,
-        waitTimeMinutes: event.waitTimeMinutes,
-        fastLanePrice: event.fastLanePrice,
-        fastLaneSold: event.fastLaneSold,
-        // Mock crowd level based on wait time and sales for heatmap intensity
-        crowdLevel: Math.min(1, (event.waitTimeMinutes / 60) + (event.fastLaneSold / 100)),
-        slug: event.slug,
-      };
-    });
-
-    res.json(mapData);
-  } catch (error) {
-    console.error('Map data error:', error);
-    res.status(500).json({ error: 'Failed to fetch map data' });
-  }
-});
+// End of routes
 
 export default router;
