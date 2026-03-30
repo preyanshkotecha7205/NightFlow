@@ -143,14 +143,32 @@ async function main() {
       }
     });
 
-    await prisma.ticketTier.create({
-      data: {
-        eventId: event.id,
-        name: 'General Admission',
-        price: price,
-        quantity: 500,
+    const tiersToCreate = [];
+    if (e.Tier_1_Name && e.Tier_1_Price) tiersToCreate.push({ name: e.Tier_1_Name, price: parseFloat(e.Tier_1_Price), qty: 100 });
+    if (e.Tier_2_Name && e.Tier_2_Price) tiersToCreate.push({ name: e.Tier_2_Name, price: parseFloat(e.Tier_2_Price), qty: 100 });
+    if (e.Tier_3_Name && e.Tier_3_Price) tiersToCreate.push({ name: e.Tier_3_Name, price: parseFloat(e.Tier_3_Price), qty: 100 });
+
+    if (tiersToCreate.length > 0) {
+      for (const t of tiersToCreate) {
+        await prisma.ticketTier.create({
+          data: {
+            eventId: event.id,
+            name: t.name,
+            price: isNaN(t.price) ? 20 : t.price,
+            quantity: t.qty,
+          }
+        });
       }
-    });
+    } else {
+      await prisma.ticketTier.create({
+        data: {
+          eventId: event.id,
+          name: 'General Admission',
+          price: price,
+          quantity: 500,
+        }
+      });
+    }
 
     if (i % 20 === 0) {
       console.log(`Seeded ${i} events...`);
