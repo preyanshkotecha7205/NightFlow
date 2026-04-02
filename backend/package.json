@@ -11,6 +11,7 @@
     "postinstall": "prisma generate",
     "vercel-build": "prisma generate",
     "seed": "tsx prisma/seed.ts",
+    "seed:csv": "tsx prisma/seed-csv.ts",
     "db:migrate": "npx prisma migrate deploy",
     "db:push": "npx prisma db push",
     "db:generate": "npx prisma generate"
