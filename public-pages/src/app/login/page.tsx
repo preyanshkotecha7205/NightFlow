@@ -1,0 +1,141 @@
+"use client";
+
+import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Zap, MapPin, Lock, Mail, ArrowRight } from 'lucide-react';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [step, setStep] = useState<'login' | 'location'>('login');
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (email.toLowerCase() === 'admin@nightflow.com' || email.toLowerCase() === 'admin') {
+      router.push('/admin');
+    } else {
+      setStep('location'); // Regular user, ask for location next
+    }
+  };
+
+  const handleShareLocation = () => {
+    setLoading(true);
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude } = position.coords;
+          try {
+            const res = await fetch(`${API_BASE_URL}/events/closest?lat=${latitude}&lng=${longitude}`);
+            if (res.ok) {
+              const data = await res.json();
+              if (data.event) {
+                // Route to the closest party
+                router.push(data.event.slug ? `/events/${data.event.slug}` : '/monroe');
+              } else {
+                router.push('/');
+              }
+            } else {
+              router.push('/');
+            }
+          } catch (e) {
+            console.error(e);
+            router.push('/');
+          }
+        },
+        (error) => {
+          console.error(error);
+          router.push('/'); // Fallback if they deny permission locally
+        }
+      );
+    } else {
+      router.push('/');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-6 relative overflow-hidden">
+      {/* Background glow */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[150vw] h-[150vw] md:w-[70vw] md:h-[70vw] bg-[var(--accent-cyan)]/5 rounded-full blur-[120px] pointer-events-none" />
+      
+      <div className="relative z-10 w-full max-w-sm">
+        {step === 'login' ? (
+          <div className="space-y-8 animate-in fade-in zoom-in duration-500">
+            <div className="text-center space-y-2">
+              <Zap size={48} className="mx-auto text-[var(--accent-cyan)] mb-6" fill="currentColor" />
+              <h1 className="text-4xl font-black uppercase italic tracking-tighter">Nightflow</h1>
+              <p className="text-gray-500 font-bold text-xs uppercase tracking-widest">Connect to the night</p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-4">
+                <div className="relative">
+                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={20} />
+                  <input 
+                    type="text" 
+                    required
+                    placeholder="EMAIL ADDRESS"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold uppercase tracking-widest text-xs outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
+                  />
+                </div>
+                <div className="relative">
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={20} />
+                  <input 
+                    type="password" 
+                    required
+                    placeholder="PASSWORD"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold uppercase tracking-widest text-xs outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
+                  />
+                </div>
+              </div>
+              <button 
+                type="submit"
+                className="w-full bg-[var(--accent-cyan)] text-black py-4 rounded-2xl font-black uppercase italic tracking-tighter text-xl hover:bg-[#00CCAA] transition-colors mt-4 shadow-[0_0_30px_rgba(0,255,204,0.3)]"
+              >
+                Log In
+              </button>
+            </form>
+
+            <p className="text-center text-[10px] uppercase tracking-widest text-gray-600 font-bold">
+               Try admin@nightflow.com
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-500 text-center p-8 bg-white/5 border border-white/10 rounded-[2.5rem] backdrop-blur-xl">
+             <div className="w-24 h-24 bg-[var(--accent-cyan)]/10 rounded-full flex items-center justify-center mx-auto relative">
+                <div className="absolute inset-0 border border-[var(--accent-cyan)] rounded-full animate-ping opacity-30" />
+                <MapPin size={36} className="text-[var(--accent-cyan)]" />
+             </div>
+             
+             <div className="space-y-3">
+               <h2 className="text-3xl font-black uppercase italic tracking-tighter">Find Your Party</h2>
+               <p className="text-gray-400 font-medium text-sm">Allow location access to instantly discover the hottest events nearest to you right now.</p>
+             </div>
+
+             <div className="pt-4 space-y-4">
+                <button 
+                  onClick={handleShareLocation}
+                  disabled={loading}
+                  className="w-full group bg-white text-black py-4 rounded-2xl font-black uppercase italic tracking-tighter text-lg active:scale-95 transition-all flex justify-center items-center gap-2"
+                >
+                  {loading ? 'Scanning Area...' : 'Share Location'}
+                  {!loading && <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" color="#00FFCC" />}
+                </button>
+                
+                <button 
+                  onClick={() => router.push('/')}
+                  className="text-[10px] w-full font-bold uppercase tracking-widest text-gray-500 hover:text-white transition-colors"
+                >
+                  Skip for now
+                </button>
+             </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

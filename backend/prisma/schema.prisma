@@ -40,6 +40,8 @@ model Venue {
   city           String?
   state          String?
   geoCoordinates String?
+  latitude       Float?
+  longitude      Float?
   approved       Boolean  @default(false)
   ownerId        String
   owner          User     @relation(fields: [ownerId], references: [id])

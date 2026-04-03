@@ -81,6 +81,57 @@ router.get('/map-data', async (req, res) => {
   }
 });
 
+// GET /events/closest?lat=...&lng=...
+router.get('/closest', async (req, res) => {
+  try {
+    const { lat, lng } = req.query;
+    if (!lat || !lng) return res.status(400).json({ error: 'Missing coordinates' });
+
+    const userLat = parseFloat(lat as string);
+    const userLng = parseFloat(lng as string);
+
+    // Fetch all active events
+    const events = await prisma.event.findMany({
+      include: { venue: true },
+    });
+
+    let closestEvent = null;
+    let minDistance = Infinity;
+
+    // Calculate distances using Haversine formula
+    for (const event of events) {
+      if (event.venue && event.venue.latitude && event.venue.longitude) {
+        const vLat = event.venue.latitude;
+        const vLng = event.venue.longitude;
+        
+        const R = 6371; // Earth radius in km
+        const dLat = (vLat - userLat) * (Math.PI / 180);
+        const dLon = (vLng - userLng) * (Math.PI / 180); 
+        const a = 
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(userLat * (Math.PI / 180)) * Math.cos(vLat * (Math.PI / 180)) * 
+          Math.sin(dLon / 2) * Math.sin(dLon / 2); 
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); 
+        const distance = R * c; // Distance in km
+
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestEvent = event;
+        }
+      }
+    }
+
+    if (!closestEvent) {
+      return res.status(404).json({ error: 'No nearby events found' });
+    }
+
+    res.json({ event: closestEvent, distanceKm: minDistance });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to find closest event' });
+  }
+});
+
 // Get single event by ID
 router.get('/:id', async (req, res) => {
   try {

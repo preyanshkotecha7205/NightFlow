@@ -32,6 +32,12 @@ export default function Home() {
     <div className="min-h-screen bg-black text-white font-sans selection:bg-[var(--accent-cyan)] selection:text-black">
       {/* Hero Section */}
       <section className="relative h-[60vh] flex flex-col items-center justify-center p-8 overflow-hidden">
+        {/* Navigation / Login Button */}
+        <div className="absolute top-6 right-6 z-50">
+          <Link href="/login" className="px-6 py-2.5 rounded-full bg-white/5 border border-white/10 hover:border-[var(--accent-cyan)]/50 hover:text-[var(--accent-cyan)] text-white font-bold uppercase tracking-widest text-xs transition-colors backdrop-blur-md">
+             Sign In / Activate
+          </Link>
+        </div>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,255,204,0.15)_0,transparent_70%)] opacity-50" />
         <div className="relative z-10 text-center space-y-4 max-w-4xl">
           <h1 className="text-6xl md:text-8xl font-black tracking-tighter uppercase italic">
