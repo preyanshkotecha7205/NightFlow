@@ -9,15 +9,55 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [step, setStep] = useState<'login' | 'location'>('login');
   const [loading, setLoading] = useState(false);
+  const [isLogin, setIsLogin] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email.toLowerCase() === 'admin@nightflow.com' || email.toLowerCase() === 'admin') {
-      router.push('/admin');
-    } else {
-      setStep('location'); // Regular user, ask for location next
+    setLoading(true);
+    setErrorMsg('');
+
+    try {
+      const endpoint = isLogin ? '/auth/login' : '/auth/register';
+      const body = isLogin 
+        ? JSON.stringify({ email, password })
+        : JSON.stringify({ email, password, name: email.split('@')[0], role: email.includes('admin@nightflow') ? 'ADMIN' : 'CUSTOMER' });
+
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body,
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Authentication failed. Please try again.');
+        setLoading(false);
+        return;
+      }
+
+      // Store token
+      if (data.token) {
+        localStorage.setItem('nightflow_token', data.token);
+      }
+
+      // Route based on role
+      setLoading(false);
+      if (data.user?.role === 'ADMIN') {
+        router.push('/admin');
+      } else {
+        setStep('location');
+      }
+    } catch (err) {
+      console.error(err);
+      setErrorMsg('Network error. Please try again.');
+      setLoading(false);
     }
   };
 
@@ -69,7 +109,7 @@ export default function LoginPage() {
               <p className="text-gray-500 font-bold text-xs uppercase tracking-widest">Connect to the night</p>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleAuth} className="space-y-4">
               <div className="space-y-4">
                 <div className="relative">
                   <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={20} />
@@ -87,22 +127,33 @@ export default function LoginPage() {
                   <input 
                     type="password" 
                     required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     placeholder="PASSWORD"
                     className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 pl-12 pr-4 text-white font-bold uppercase tracking-widest text-xs outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
                   />
                 </div>
               </div>
+
+              {errorMsg && (
+                <p className="text-red-500 text-xs font-bold text-center uppercase tracking-wider">{errorMsg}</p>
+              )}
+
               <button 
                 type="submit"
-                className="w-full bg-[var(--accent-cyan)] text-black py-4 rounded-2xl font-black uppercase italic tracking-tighter text-xl hover:bg-[#00CCAA] transition-colors mt-4 shadow-[0_0_30px_rgba(0,255,204,0.3)]"
+                disabled={loading}
+                className="w-full bg-[var(--accent-cyan)] text-black py-4 rounded-2xl font-black uppercase italic tracking-tighter text-xl hover:bg-[#00CCAA] transition-colors mt-4 shadow-[0_0_30px_rgba(0,255,204,0.3)] disabled:opacity-50"
               >
-                Log In
+                {loading ? 'PROCESSING...' : isLogin ? 'LOG IN' : 'CREATE ACCOUNT'}
               </button>
             </form>
 
-            <p className="text-center text-[10px] uppercase tracking-widest text-gray-600 font-bold">
-               Try admin@nightflow.com
-            </p>
+            <button 
+              onClick={() => { setIsLogin(!isLogin); setErrorMsg(''); }}
+              className="w-full text-center text-[10px] uppercase tracking-widest text-gray-400 font-bold hover:text-white transition-colors"
+            >
+               {isLogin ? "Don't have an account? Sign up" : "Already have an account? Log in"}
+            </button>
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-500 text-center p-8 bg-white/5 border border-white/10 rounded-[2.5rem] backdrop-blur-xl">
