@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Zap, Clock, MapPin, ArrowRight, Users, Music, ShieldCheck } from 'lucide-react';
+import { Zap, Clock, MapPin, ArrowRight, ArrowLeft, Users, Music, ShieldCheck } from 'lucide-react';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
@@ -36,15 +36,23 @@ export default function MonroeDemoPage() {
     <div className="min-h-screen bg-black text-white selection:bg-[var(--accent-cyan)] selection:text-black">
       {/* Hero Image */}
       <div className="relative h-[55vh] w-full overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-black/20 z-10" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/30 z-10" />
         <img 
-          src="/monroe-hero.png" 
-          alt="Monroe SF Interior" 
+          src="/battle-decades-hero.jpg" 
+          alt="Battle of the Decades" 
           className="absolute inset-0 w-full h-full object-cover scale-105"
         />
+
+        {/* Back Button */}
+        <button 
+          onClick={() => router.back()}
+          className="absolute top-6 left-6 z-30 w-10 h-10 bg-black/50 backdrop-blur-md rounded-full border border-white/10 flex items-center justify-center hover:bg-white/20 transition-all text-white"
+        >
+          <ArrowLeft size={20} />
+        </button>
         
-        <div className="absolute bottom-8 left-6 right-6 z-20 space-y-3">
-           <div className="flex items-center gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center z-20 space-y-4 px-4 text-center mt-12">
+           <div className="flex items-center justify-center gap-2">
               <span className="bg-[var(--accent-cyan)] text-black px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">
                 Premium Venue
               </span>
@@ -52,8 +60,13 @@ export default function MonroeDemoPage() {
                 North Beach
               </span>
            </div>
-           <h1 className="text-5xl font-black uppercase italic tracking-tighter leading-none">Monroe SF</h1>
-           <p className="text-gray-400 font-medium tracking-tight flex items-center gap-1.5">
+           <h1 className="text-3xl md:text-5xl font-black uppercase italic tracking-tighter leading-tight drop-shadow-xl" style={{ textWrap: 'balance' }}>
+             Battle of the Decades :<br/>60s 70s 80s 90s Dance Party
+           </h1>
+           <p className="text-xl md:text-2xl font-bold tracking-widest uppercase text-[var(--accent-cyan)] drop-shadow-md">
+             @ Monroe SF
+           </p>
+           <p className="text-gray-300 font-medium tracking-tight flex items-center justify-center gap-1.5 drop-shadow-md">
              <MapPin size={14} className="text-[var(--accent-cyan)]" />
              473 Broadway • San Francisco
            </p>
@@ -61,23 +74,59 @@ export default function MonroeDemoPage() {
       </div>
 
       <main className="p-6 space-y-6 max-w-lg mx-auto">
-        {/* Skip the Line CTA — Primary Action */}
-        <button 
-          onClick={handleGetPass}
-          disabled={loading}
-          className="w-full group relative bg-white text-black p-6 rounded-[2rem] font-black uppercase italic tracking-tighter text-xl flex items-center justify-between overflow-hidden active:scale-[0.97] transition-all shadow-[0_20px_50px_rgba(255,255,255,0.1)]"
-        >
-          <div className="relative z-10 space-y-1">
-            <span className="block text-2xl">{loading ? 'Generating...' : 'Skip the Line'}</span>
-            <span className="block text-xs not-italic font-bold tracking-widest text-black/50 uppercase">Instant QR Pass • Free Demo</span>
-          </div>
-          <div className="relative z-10 w-12 h-12 bg-black rounded-2xl flex items-center justify-center group-hover:rotate-12 transition-transform">
-             <ArrowRight color="#00FFCC" size={24} />
-          </div>
-          
-          {/* Shimmer */}
-          <div className="absolute top-0 -inset-x-full h-full w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent skew-x-12 animate-[shimmer_2.5s_infinite]" />
-        </button>
+        {/* Tiered Passes */}
+        <div className="space-y-3">
+          <button 
+            onClick={handleGetPass}
+            disabled={loading}
+            className="w-full group relative bg-white text-black p-4 md:p-5 rounded-[2rem] font-black uppercase italic tracking-tighter text-lg flex items-center justify-between overflow-hidden active:scale-[0.97] transition-all shadow-[0_10px_30px_rgba(255,255,255,0.1)]"
+          >
+            <div className="relative z-10 space-y-0.5 text-left">
+              <span className="block text-xl">Just Skip Line</span>
+              <span className="block text-[10px] not-italic font-bold tracking-widest text-black/50 uppercase">Instant Access</span>
+            </div>
+            <div className="relative z-10 flex items-center gap-4">
+              <span className="text-xl">$10</span>
+              <div className="w-10 h-10 bg-black rounded-xl flex items-center justify-center group-hover:rotate-12 transition-transform">
+                <ArrowRight color="#00FFCC" size={20} />
+              </div>
+            </div>
+          </button>
+
+          <button 
+            onClick={handleGetPass}
+            disabled={loading}
+            className="w-full group relative bg-[var(--accent-cyan)] text-black p-4 md:p-5 rounded-[2rem] font-black uppercase italic tracking-tighter text-lg flex items-center justify-between overflow-hidden active:scale-[0.97] transition-all"
+          >
+            <div className="relative z-10 space-y-0.5 text-left">
+              <span className="block text-xl">Skip Line + Cover</span>
+              <span className="block text-[10px] not-italic font-bold tracking-widest text-black/50 uppercase">Entry Included</span>
+            </div>
+            <div className="relative z-10 flex items-center gap-4">
+              <span className="text-xl">$20</span>
+              <div className="w-10 h-10 bg-black rounded-xl flex items-center justify-center group-hover:rotate-12 transition-transform">
+                <ArrowRight color="#00FFCC" size={20} />
+              </div>
+            </div>
+          </button>
+
+          <button 
+            onClick={handleGetPass}
+            disabled={loading}
+            className="w-full group relative bg-white/10 text-white p-4 md:p-5 rounded-[2rem] border border-white/20 font-black uppercase italic tracking-tighter text-lg flex items-center justify-between overflow-hidden active:scale-[0.97] transition-all hover:bg-white/20"
+          >
+            <div className="relative z-10 space-y-0.5 text-left">
+              <span className="block text-xl">Skip Line After 12AM</span>
+              <span className="block text-[10px] not-italic font-bold tracking-widest text-white/50 uppercase">Late Night Entry</span>
+            </div>
+            <div className="relative z-10 flex items-center gap-4">
+              <span className="text-xl">$15</span>
+              <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center group-hover:bg-[var(--accent-cyan)] transition-colors">
+                <ArrowRight className="text-white group-hover:text-black transition-colors" size={20} />
+              </div>
+            </div>
+          </button>
+        </div>
 
         {/* Info Tiles */}
         <div className="grid grid-cols-3 gap-3">
@@ -88,7 +137,7 @@ export default function MonroeDemoPage() {
            </div>
            <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-1 text-center">
              <Users size={18} className="mx-auto text-gray-500" />
-             <p className="text-2xl font-black italic text-white">200+</p>
+             <p className="text-2xl font-black italic text-white">40</p>
              <p className="text-[9px] font-bold uppercase tracking-widest text-gray-600">In Line</p>
            </div>
            <div className="bg-[var(--accent-cyan)]/10 border border-[var(--accent-cyan)]/20 rounded-2xl p-4 space-y-1 text-center">

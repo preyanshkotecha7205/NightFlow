@@ -99,6 +99,16 @@ export default function Home() {
                 </button>
               </div>
             )}
+
+            <div className="mt-20">
+              <h2 className="text-sm font-black uppercase tracking-widest text-gray-500 mb-6">Upcoming</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                <div className="h-[28rem] rounded-[2.5rem] bg-white/5 border border-white/10 flex flex-col items-center justify-center p-8 text-center backdrop-blur-md hover:border-[var(--accent-cyan)]/50 transition-all duration-300">
+                   <p className="text-gray-400 font-bold uppercase tracking-widest text-sm drop-shadow-md">More events dropping</p>
+                   <p className="text-white font-black uppercase tracking-widest text-xl mt-2 drop-shadow-xl">Next Week</p>
+                </div>
+              </div>
+            </div>
           </>
         )}
       </main>
@@ -119,11 +129,18 @@ function EventCard({ event }: { event: any }) {
   
   // Pick a stable placeholder image based on the venue name
   const venueCharSum = (event.venue?.name || "club").split('').reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
-  const imageUrl = PLACEHOLDER_IMAGES[venueCharSum % PLACEHOLDER_IMAGES.length];
+  let imageUrl = PLACEHOLDER_IMAGES[venueCharSum % PLACEHOLDER_IMAGES.length];
 
   // Route Monroe events to the dedicated Monroe page
   const isMonroe = event.venue?.name === 'Monroe SF';
   const href = isMonroe ? '/monroe' : `/events/${event.slug || event.id}`;
+  
+  let displayEventName = event.name;
+
+  if (isMonroe) {
+    imageUrl = '/battle-decades-hero.jpg';
+    displayEventName = 'Battle of the Decades: 60s 70s 80s 90s Dance Party';
+  }
 
   return (
     <Link 
@@ -147,11 +164,11 @@ function EventCard({ event }: { event: any }) {
       <div className="relative z-20 space-y-4">
         <div className="flex justify-between items-start">
           <div className="space-y-1">
-            <p className="text-white/70 font-bold text-[10px] uppercase tracking-widest drop-shadow-md">
+            <p className={isMonroe ? "text-white font-black text-sm uppercase tracking-widest drop-shadow-md" : "text-white/70 font-bold text-[10px] uppercase tracking-widest drop-shadow-md"}>
               {event.venue?.name || "Premium Venue"} • {event.venue?.city || event.city}
             </p>
             <h3 className="text-3xl font-black leading-tight uppercase tracking-tight text-white group-hover:text-[var(--accent-cyan)] transition-colors drop-shadow-xl" style={{ textWrap: 'balance' }}>
-              {event.name}
+              {displayEventName}
             </h3>
           </div>
         </div>
