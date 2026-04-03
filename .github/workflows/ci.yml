@@ -2,14 +2,11 @@ name: CI — Lint & Build
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 jobs:
   lint-and-build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./nightflow
 
     steps:
       - uses: actions/checkout@v4
