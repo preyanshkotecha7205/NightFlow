@@ -40,23 +40,6 @@ export default function LineSkipPurchase({ eventId, eventName }: LineSkipPurchas
     setPurchaseResult(null);
 
     try {
-      // Check if this is a demo event (monroe-event-demo)
-      const isDemo = eventId === 'monroe-event-demo' || eventName.toLowerCase().includes('monroe') && eventName.toLowerCase().includes('demo');
-      
-      if (isDemo) {
-        const res = await fetch(`${API_BASE_URL}/demo/create-pass`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          // Redirect to the pass page for the frictionless experience
-          window.location.href = `/pass/${data.passId}`;
-          return;
-        }
-      }
-
       // Standard Purchase Flow
       const res = await fetch(`${API_BASE_URL}/fast-lane/${eventId}/fast-lane-purchase`, {
         method: "POST",

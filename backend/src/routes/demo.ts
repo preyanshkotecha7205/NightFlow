@@ -62,6 +62,8 @@ router.post('/create-pass', async (req, res) => {
           name: 'Tonight at Monroe',
           date: tonight,
           description: 'Live performance and premium cocktails.',
+          city: 'San Francisco',
+          neighborhood: 'North Beach',
           waitTimeMinutes: 45,
           fastLanePrice: 20,
           fastLaneCapacity: 100,

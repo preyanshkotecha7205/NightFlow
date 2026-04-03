@@ -11,9 +11,11 @@ export default function Home() {
   const [events, setEvents] = useState<any[]>([]);
   const [selectedCity, setSelectedCity] = useState("San Francisco");
   const [loading, setLoading] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(5);
 
   useEffect(() => {
     setLoading(true);
+    setVisibleCount(5); // Reset visible count on city change
     fetch(`${API_BASE_URL}/events?city=${selectedCity}`)
       .then((res) => res.json())
       .then((data) => {
@@ -79,51 +81,85 @@ export default function Home() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {events.map((event) => (
-              <EventCard key={event.id} event={event} />
-            ))}
-          </div>
+          <>
+            <h2 className="text-sm font-black uppercase tracking-widest text-gray-500 mb-6">This Week</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {events.slice(0, visibleCount).map((event) => (
+                <EventCard key={event.id} event={event} />
+              ))}
+            </div>
+
+            {events.length > visibleCount && (
+              <div className="mt-12 flex justify-center">
+                <button
+                  onClick={() => setVisibleCount((prev) => prev + 5)}
+                  className="px-8 py-4 rounded-full border border-white/20 text-white font-black text-sm uppercase tracking-widest hover:border-[var(--accent-cyan)] hover:text-[var(--accent-cyan)] hover:bg-[var(--accent-cyan)]/10 transition-all shadow-lg"
+                >
+                  See More ꜜ
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
   );
 }
 
+const PLACEHOLDER_IMAGES = [
+  "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1545128485-c400e7702796?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=800&q=80",
+  "https://images.unsplash.com/photo-1574391884720-bbc3740c59d1?auto=format&fit=crop&w=800&q=80"
+];
+
 function EventCard({ event }: { event: any }) {
   const date = new Date(event.date);
   
+  // Pick a stable placeholder image based on the venue name
+  const venueCharSum = (event.venue?.name || "club").split('').reduce((acc: number, char: string) => acc + char.charCodeAt(0), 0);
+  const imageUrl = PLACEHOLDER_IMAGES[venueCharSum % PLACEHOLDER_IMAGES.length];
+
+  // Route Monroe events to the dedicated Monroe page
+  const isMonroe = event.venue?.name === 'Monroe SF';
+  const href = isMonroe ? '/monroe' : `/events/${event.slug || event.id}`;
+
   return (
     <Link 
-      href={`/events/${event.slug || event.id}`}
-      className="group relative h-96 rounded-3xl overflow-hidden bg-[var(--card-bg)] border border-white/10 hover:border-[var(--accent-cyan)]/50 transition-all duration-300 transform hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] flex flex-col justify-end p-8"
+      href={href}
+      className="group relative h-[28rem] rounded-[2.5rem] overflow-hidden bg-[#0a0a0a] border border-white/5 hover:border-[var(--accent-cyan)]/50 transition-all duration-300 transform hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.5)] flex flex-col justify-end p-6 md:p-8"
     >
-      {/* Background Glow */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
+      {/* Background Image */}
+      <img src={imageUrl} alt="Venue" className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-80 group-hover:scale-105 transition-all duration-700" />
       
+      {/* Background Glow Overlay */}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent z-10" />
+      
+      {/* Highlighted Date Badge */}
+      <div className="absolute top-6 right-6 bg-black/50 backdrop-blur-xl px-4 py-2 rounded-2xl border border-white/10 z-30 shadow-2xl">
+         <p className="text-[var(--accent-cyan)] font-black uppercase tracking-widest text-xs">
+           {date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+         </p>
+      </div>
+
       {/* Content */}
       <div className="relative z-20 space-y-4">
         <div className="flex justify-between items-start">
           <div className="space-y-1">
-            <p className="text-[var(--accent-cyan)] font-bold text-xs uppercase tracking-widest">
-              {event.venue?.name || "Premium Venue"}
+            <p className="text-white/70 font-bold text-[10px] uppercase tracking-widest drop-shadow-md">
+              {event.venue?.name || "Premium Venue"} • {event.venue?.city || event.city}
             </p>
-            <h3 className="text-3xl font-black leading-none uppercase italic group-hover:text-[var(--accent-cyan)] transition-colors">
+            <h3 className="text-3xl font-black leading-tight uppercase tracking-tight text-white group-hover:text-[var(--accent-cyan)] transition-colors drop-shadow-xl" style={{ textWrap: 'balance' }}>
               {event.name}
             </h3>
           </div>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-gray-400 font-medium">
-          <p>📍 {event.venue?.city || event.city}</p>
-          <span>•</span>
-          <p>{date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
-        </div>
-
         <div className="pt-2">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10 group-hover:bg-[var(--accent-cyan)] group-hover:text-black transition-all">
-            <span className="text-xs font-black uppercase">Skip the Line Available</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-cyan)] group-hover:bg-black animate-pulse" />
+          <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 group-hover:bg-[var(--accent-cyan)] group-hover:text-black group-hover:border-[var(--accent-cyan)] transition-all shadow-xl">
+            <span className="text-[10px] font-black uppercase tracking-widest leading-none">Skip the Line Available</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-cyan)] group-hover:bg-black animate-pulse shadow-[0_0_10px_rgba(0,255,204,0.8)]" />
           </div>
         </div>
       </div>
