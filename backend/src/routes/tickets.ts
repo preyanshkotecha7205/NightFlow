@@ -51,6 +51,40 @@ router.get('/:id', async (req, res) => {
              orderBy: { createdAt: 'desc' },
              include: { event: { include: { venue: true } }, user: true }
           });
+          
+          // Proactive Fulfillment: If webhook was delayed or blocked locally, do it here
+          if (!pass && order.paymentStatus === 'PENDING') {
+              const StripePkg = require('stripe');
+              const stripeClient = new StripePkg(process.env.STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' });
+              
+              const session = await stripeClient.checkout.sessions.retrieve(id);
+              if (session && session.payment_status === 'paid') {
+                  const eventRecord = await prisma.event.findUnique({ where: { id: order.eventId } });
+                  if (eventRecord) {
+                      pass = await prisma.lineSkipPass.create({
+                          data: {
+                              userId: order.userId,
+                              eventId: eventRecord.id,
+                              venueId: eventRecord.venueId,
+                              price: eventRecord.fastLanePrice,
+                              qrCode: `SKIP-${eventRecord.id}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
+                              stripePaymentIntentId: session.payment_intent as string,
+                          },
+                          include: { event: { include: { venue: true } }, user: true }
+                      });
+                      
+                      await prisma.event.update({
+                          where: { id: eventRecord.id },
+                          data: { fastLaneSold: { increment: 1 } }
+                      });
+                      
+                      await prisma.order.update({
+                          where: { id: order.id },
+                          data: { paymentStatus: 'COMPLETED' }
+                      });
+                  }
+              }
+          }
        }
     }
 

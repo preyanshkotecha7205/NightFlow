@@ -171,11 +171,11 @@ router.get('/slug/:slug', async (req, res) => {
 // Create an event for a venue
 router.post('/', async (req, res) => {
   try {
-    let { venueId, name, date, description, capacity, ticketTiers, city, slug } = req.body;
+    let { venueId, name, date, description, capacity, ticketTiers, city, slug, fastLanePrice, fastLaneCapacity, waitTimeMinutes } = req.body;
 
     // MVP Hack: Auto-assign venue if frontend sends placeholder
     if (venueId === "placeholder-venue-id") {
-      let venue = await prisma.venue.findFirst();
+      let venue = await prisma.venue.findFirst({ where: { name: 'Monroe SF' } }) || await prisma.venue.findFirst();
       if (!venue) {
         let user = await prisma.user.findFirst();
         if (!user) {
@@ -191,7 +191,18 @@ router.post('/', async (req, res) => {
     // Using an interactive transaction to create event + ticket tiers
     const event = await prisma.$transaction(async (tx) => {
       const newEvent = await tx.event.create({
-        data: { venueId, name, date: new Date(date), description, capacity, city, slug },
+        data: { 
+           venueId, 
+           name, 
+           date: new Date(date), 
+           description, 
+           capacity: capacity ? parseInt(capacity) : 500, 
+           city: city || 'San Francisco', 
+           slug: slug || `event-${Date.now()}`,
+           fastLanePrice: fastLanePrice ? parseFloat(fastLanePrice) : 20,
+           fastLaneCapacity: fastLaneCapacity ? parseInt(fastLaneCapacity) : 100,
+           waitTimeMinutes: waitTimeMinutes ? parseInt(waitTimeMinutes) : 30
+        },
       });
 
       if (ticketTiers && ticketTiers.length > 0) {

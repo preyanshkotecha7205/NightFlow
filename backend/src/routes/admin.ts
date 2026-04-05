@@ -19,6 +19,50 @@ const requireAdmin = (req: any, res: any, next: any) => {
 router.use(requireAdmin);
 
 // ============================================
+// External Venue Intel Scraper
+// ============================================
+router.get('/intel', async (req: Request, res: Response) => {
+  try {
+    const query = req.query.q as string;
+    if (!query) return res.status(400).json({ error: 'Missing query parameter' });
+
+    // Format the search query specifically looking for events at this venue
+    const searchQuery = encodeURIComponent(`${query} sf events tonight schedule tickets`);
+    
+    // Fetch anonymous HTML response from DuckDuckGo
+    const response = await fetch(`https://html.duckduckgo.com/html/?q=${searchQuery}`, {
+       headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+       }
+    });
+
+    if (!response.ok) throw new Error('Scraper blocked by upstream');
+    const htmlText = await response.text();
+
+    // Regex to extract DuckDuckGo text snippets
+    const snippetRegex = /class="result__snippet[^>]*>([\s\S]*?)<\/a>/g;
+    let match;
+    const snippets: string[] = [];
+
+    while ((match = snippetRegex.exec(htmlText)) !== null) {
+      // Strip out internal bold tags inserted by DDG
+      const cleanText = match[1].replace(/<\/?b>/gi, '').trim();
+      if (cleanText) snippets.push(cleanText);
+      if (snippets.length >= 5) break; // keep it to Top 5 UI results
+    }
+
+    res.json({
+      venue: query,
+      intel: snippets.length > 0 ? snippets : ['No immediate event intel found online for tonight.']
+    });
+
+  } catch (error) {
+    console.error('Scraper error:', error);
+    res.status(500).json({ error: 'Failed to scrape intel' });
+  }
+});
+
+// ============================================
 // Platform-wide statistics
 // ============================================
 router.get('/stats', async (req: Request, res: Response) => {
@@ -104,6 +148,45 @@ router.patch('/venues/:id/approve', async (req: Request, res: Response) => {
     res.json({ message: `Venue ${venue.name} ${venue.approved ? 'approved' : 'rejected'}`, venue });
   } catch (error) {
     res.status(500).json({ error: 'Failed to update venue' });
+  }
+});
+
+// ============================================
+// Master Event Control
+// ============================================
+router.get('/events', async (req: Request, res: Response) => {
+  try {
+    const events = await prisma.event.findMany({
+      include: {
+        venue: { select: { id: true, name: true, city: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+    res.json(events);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch global events' });
+  }
+});
+
+router.patch('/events/:id', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { fastLanePrice, fastLaneCapacity, waitTimeMinutes } = req.body;
+
+    // Build dynamic update object
+    const dataToUpdate: any = {};
+    if (fastLanePrice !== undefined) dataToUpdate.fastLanePrice = parseFloat(fastLanePrice);
+    if (fastLaneCapacity !== undefined) dataToUpdate.fastLaneCapacity = parseInt(fastLaneCapacity);
+    if (waitTimeMinutes !== undefined) dataToUpdate.waitTimeMinutes = parseInt(waitTimeMinutes);
+
+    const event = await prisma.event.update({
+      where: { id },
+      data: dataToUpdate,
+    });
+
+    res.json({ message: `Event ${event.name} properties updated masterfully`, event });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to override event properties' });
   }
 });
 

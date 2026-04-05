@@ -20,7 +20,11 @@ export default function MonroeDemoPage() {
       
       if (res.ok) {
         const data = await res.json();
-        router.push(`/pass/${data.passId}`);
+        if (data.url) {
+           window.location.href = data.url;
+        } else {
+           alert('Error: Checkout session URL not returned.');
+        }
       } else {
         alert('Demo service currently unavailable. Please try again.');
       }

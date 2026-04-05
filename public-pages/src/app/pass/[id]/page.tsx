@@ -14,32 +14,39 @@ export default function FastLanePassPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let timeoutId: NodeJS.Timeout;
+    let attempts = 0;
+
     const fetchPass = async () => {
       try {
-        // We'll fetch the ticket/pass by the Checkout Session ID or Pass ID
+        // Fetch the ticket/pass by the Checkout Session ID
         const res = await fetch(`${API_BASE_URL}/tickets/${id}`);
         if (res.ok) {
           const data = await res.json();
           setPass(data);
+          setLoading(false); // Stop loading since we found the real pass!
         } else {
-          // Mocking for development if not found
-          setPass({
-            id: id,
-            venueName: "The Grand SF",
-            eventName: "Neon Nights SF",
-            status: "VALID",
-            type: "FAST_LANE",
-            customerName: "Alex Rivera",
-            purchasedAt: new Date().toISOString(),
-          });
+          // The webhook might take a few seconds to write to the DB. Polling...
+          attempts++;
+          if (attempts < 10) {
+             timeoutId = setTimeout(fetchPass, 2000); // Try again in 2 seconds
+          } else {
+             setLoading(false); // Give up after 20 seconds
+          }
         }
       } catch (e) {
         console.error(e);
-      } finally {
-        setLoading(false);
+        attempts++;
+        if (attempts < 10) {
+             timeoutId = setTimeout(fetchPass, 2000); 
+        } else {
+             setLoading(false);
+        }
       }
     };
     fetchPass();
+
+    return () => clearTimeout(timeoutId);
   }, [id]);
 
   if (loading) return (

@@ -18,9 +18,17 @@ router.get('/', async (req, res) => {
 // Create a new venue (would be protected by auth middleware in real app)
 router.post('/', async (req, res) => {
   try {
-    const { name, description, location, ownerId } = req.body;
+    let { name, description, location, city, ownerId } = req.body;
+    
+    // MVP hack to satisfy ownerId constraint
+    if (!ownerId || ownerId === 'demo-admin') {
+       const firstUser = await prisma.user.findFirst();
+       if (!firstUser) throw new Error("No users found to attach venue to.");
+       ownerId = firstUser.id;
+    }
+
     const venue = await prisma.venue.create({
-      data: { name, description, location, ownerId },
+      data: { name, description, location, city: city || location, ownerId },
     });
     res.status(201).json(venue);
   } catch (error) {
