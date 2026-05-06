@@ -65,6 +65,7 @@ model Event {
   name        String
   date        DateTime
   description   String?
+  imageUrl      String?
   capacity      Int      @default(0)
   city          String?
   neighborhood  String?
@@ -202,4 +203,3 @@ model PromoterSale {
   commissionAmount Float
   createdAt        DateTime     @default(now())
 }
-

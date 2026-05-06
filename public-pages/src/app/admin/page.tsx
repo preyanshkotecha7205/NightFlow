@@ -6,9 +6,7 @@ import {
   ShieldAlert, LogOut, ToggleRight, ToggleLeft, 
   Activity, Map, Users, DollarSign, Database, AlertOctagon, TrendingUp, Key, Zap
 } from 'lucide-react';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
-const ADMIN_KEY = "nightflow-admin-2026"; // Injected for MVP MVP
+import { buildPublicApiUrl } from '@/lib/api';
 
 export default function MasterAdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
@@ -17,20 +15,37 @@ export default function MasterAdminDashboard() {
   const [events, setEvents] = useState<any[]>([]);
   const [fraud, setFraud] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [adminKey, setAdminKey] = useState('');
+  const [accessError, setAccessError] = useState('');
 
   const fetchAdminData = async () => {
+    if (!adminKey) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      const headers = { 'x-admin-key': ADMIN_KEY };
+      const headers = { 'x-admin-key': adminKey };
 
       const [statsRes, venuesRes, eventsRes, fraudRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/admin/stats`, { headers }),
-        fetch(`${API_BASE_URL}/admin/venues`, { headers }),
-        fetch(`${API_BASE_URL}/admin/events`, { headers }),
-        fetch(`${API_BASE_URL}/admin/fraud`, { headers })
+        fetch(buildPublicApiUrl('/admin/stats'), { headers }),
+        fetch(buildPublicApiUrl('/admin/venues'), { headers }),
+        fetch(buildPublicApiUrl('/admin/events'), { headers }),
+        fetch(buildPublicApiUrl('/admin/fraud'), { headers })
       ]);
 
-      if (statsRes.ok) setStats(await statsRes.json());
+      if (!statsRes.ok) {
+        setAccessError('Admin access failed. Enter a valid key to continue.');
+        setStats(null);
+        setVenues([]);
+        setEvents([]);
+        setFraud(null);
+        return;
+      }
+
+      setAccessError('');
+      setStats(await statsRes.json());
       if (venuesRes.ok) setVenues(await venuesRes.json());
       if (eventsRes.ok) setEvents(await eventsRes.json());
       if (fraudRes.ok) setFraud(await fraudRes.json());
@@ -43,14 +58,25 @@ export default function MasterAdminDashboard() {
   };
 
   useEffect(() => {
-    fetchAdminData();
+    const storedKey = window.localStorage.getItem('nightflow.publicAdminKey');
+    if (storedKey) {
+      setAdminKey(storedKey);
+    } else {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    if (!adminKey) return;
+    window.localStorage.setItem('nightflow.publicAdminKey', adminKey);
+    fetchAdminData();
+  }, [adminKey]);
 
   const handleVenueApprove = async (id: string, currentlyApproved: boolean) => {
     try {
-      await fetch(`${API_BASE_URL}/admin/venues/${id}/approve`, {
+      await fetch(buildPublicApiUrl(`/admin/venues/${id}/approve`), {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
         body: JSON.stringify({ approved: !currentlyApproved })
       });
       // Refresh
@@ -62,9 +88,9 @@ export default function MasterAdminDashboard() {
 
   const handleEventPassUpdate = async (id: string, newPrice: number, newCapacity: number) => {
     try {
-      await fetch(`${API_BASE_URL}/admin/events/${id}`, {
+      await fetch(buildPublicApiUrl(`/admin/events/${id}`), {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
         body: JSON.stringify({ fastLanePrice: newPrice, fastLaneCapacity: newCapacity })
       });
       alert('Event successfully overridden!');
@@ -74,6 +100,30 @@ export default function MasterAdminDashboard() {
       alert('Failed to update event.');
     }
   };
+
+  if (!adminKey) {
+    return (
+      <div className="min-h-screen bg-black text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-[2rem] border border-white/10 bg-white/[0.04] p-8">
+          <div className="flex items-center gap-3 text-red-500 mb-4">
+            <ShieldAlert size={28} />
+            <h2 className="text-2xl font-black uppercase tracking-tight">Admin Access</h2>
+          </div>
+          <p className="text-sm text-gray-400 leading-6 mb-5">
+            Enter the admin key for this environment. The key stays only in your browser for this workspace.
+          </p>
+          <input
+            type="password"
+            value={adminKey}
+            onChange={(event) => setAdminKey(event.target.value)}
+            placeholder="Enter admin key"
+            className="w-full rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-white outline-none focus:border-red-500"
+          />
+          {accessError ? <p className="mt-3 text-sm text-red-400">{accessError}</p> : null}
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -158,7 +208,7 @@ export default function MasterAdminDashboard() {
               </div>
               
               {/* Intel Web Scraper */}
-              <AdminIntelScraper />
+              <AdminIntelScraper adminKey={adminKey} />
            </div>
          )}
 
@@ -171,7 +221,7 @@ export default function MasterAdminDashboard() {
                  <p className="text-gray-400 font-bold text-xs uppercase tracking-widest">Approve or reject venue partners.</p>
                </header>
 
-               <AdminCreateVenue refresh={fetchAdminData} />
+               <AdminCreateVenue refresh={fetchAdminData} adminKey={adminKey} />
 
                <div className="grid gap-4">
                   {venues.map((venue: any) => (
@@ -210,7 +260,7 @@ export default function MasterAdminDashboard() {
                  <p className="text-[var(--accent-cyan)] font-bold text-xs uppercase tracking-widest">Master capacity & surge price adjustment.</p>
                </header>
 
-               <AdminCreateListing refresh={fetchAdminData} venues={venues} />
+               <AdminCreateListing refresh={fetchAdminData} venues={venues} adminKey={adminKey} />
                
                <div className="grid gap-6">
                   {events.map((event: any) => (
@@ -339,7 +389,7 @@ function MasterEventCard({ event, handleOverride }: { event: any, handleOverride
 }
 
 // Sub-component for adding a new venue as Admin
-function AdminCreateVenue({ refresh }: { refresh: () => void }) {
+function AdminCreateVenue({ refresh, adminKey }: { refresh: () => void; adminKey: string }) {
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [loading, setLoading] = useState(false);
@@ -348,9 +398,9 @@ function AdminCreateVenue({ refresh }: { refresh: () => void }) {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/venues`, {
+      const res = await fetch(buildPublicApiUrl('/venues'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
         body: JSON.stringify({ name, city, location: city, ownerId: 'demo-admin' })
       });
       if (!res.ok) throw new Error(await res.text());
@@ -390,7 +440,7 @@ function AdminCreateVenue({ refresh }: { refresh: () => void }) {
 }
 
 // Sub-component for adding a new Master Event
-function AdminCreateListing({ refresh, venues }: { refresh: () => void, venues: any[] }) {
+function AdminCreateListing({ refresh, venues, adminKey }: { refresh: () => void, venues: any[]; adminKey: string }) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
      venueId: '', name: '', date: '', fastLanePrice: 20, fastLaneCapacity: 100
@@ -401,9 +451,9 @@ function AdminCreateListing({ refresh, venues }: { refresh: () => void, venues: 
     if (!formData.venueId) return alert('Select an approved venue first.');
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/events`, {
+      const res = await fetch(buildPublicApiUrl('/events'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-admin-key': ADMIN_KEY },
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
         body: JSON.stringify({ 
            ...formData, 
            date: new Date(formData.date).toISOString(),
@@ -475,7 +525,7 @@ function AdminCreateListing({ refresh, venues }: { refresh: () => void, venues: 
 }
 
 // Sub-component for External Web Scraping
-function AdminIntelScraper() {
+function AdminIntelScraper({ adminKey }: { adminKey: string }) {
    const [query, setQuery] = useState('');
    const [intel, setIntel] = useState<string[] | null>(null);
    const [loading, setLoading] = useState(false);
@@ -485,8 +535,8 @@ function AdminIntelScraper() {
      if (!query) return;
      setLoading(true);
      try {
-       const res = await fetch(`${API_BASE_URL}/admin/intel?q=${encodeURIComponent(query)}`, {
-          headers: { 'x-admin-key': ADMIN_KEY }
+       const res = await fetch(buildPublicApiUrl(`/admin/intel?q=${encodeURIComponent(query)}`), {
+          headers: { 'x-admin-key': adminKey }
        });
        if (!res.ok) throw new Error(await res.text());
        const data = await res.json();

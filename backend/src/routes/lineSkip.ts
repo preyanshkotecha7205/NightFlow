@@ -1,6 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import crypto from 'crypto';
+import {
+  authenticateRequest,
+  isLocalDevelopment,
+  RouteError,
+  scanQrCode,
+} from '../lib/betaAccess';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -107,10 +113,14 @@ router.get('/status/:eventId', async (req: Request, res: Response) => {
 // ============================================
 router.post('/purchase', async (req: Request, res: Response) => {
   try {
-    const { userId, eventId } = req.body;
+    const { eventId } = req.body;
+    const auth = await authenticateRequest(prisma, req, {
+      allowLocalUserFallback: isLocalDevelopment,
+      fallbackUserId: req.body.userId,
+    });
 
-    if (!userId || !eventId) {
-      return res.status(400).json({ error: 'userId and eventId are required' });
+    if (!eventId) {
+      return res.status(400).json({ error: 'eventId is required' });
     }
 
     // Verify event exists
@@ -160,7 +170,7 @@ router.post('/purchase', async (req: Request, res: Response) => {
     // Create line skip pass
     const pass = await prisma.lineSkipPass.create({
       data: {
-        userId,
+        userId: auth.userId,
         eventId,
         venueId: event.venueId,
         price,
@@ -181,6 +191,9 @@ router.post('/purchase', async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error('Line skip purchase error:', error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Failed to purchase line skip pass' });
   }
 });
@@ -190,9 +203,20 @@ router.post('/purchase', async (req: Request, res: Response) => {
 // ============================================
 router.get('/my-passes/:userId', async (req: Request, res: Response) => {
   try {
-    const { userId } = req.params;
+    const requestedUserId = Array.isArray(req.params.userId)
+      ? req.params.userId[0]
+      : req.params.userId;
+    const auth = await authenticateRequest(prisma, req, {
+      allowLocalUserFallback: isLocalDevelopment,
+      fallbackUserId: requestedUserId,
+    });
+    const scopedUserId =
+      auth.role === 'ADMIN' && requestedUserId && requestedUserId !== auth.userId
+        ? requestedUserId
+        : auth.userId;
+
     const passes = await prisma.lineSkipPass.findMany({
-      where: { userId: userId as string },
+      where: { userId: scopedUserId as string },
       include: {
         event: { include: { venue: true } },
         venue: true,
@@ -202,6 +226,9 @@ router.get('/my-passes/:userId', async (req: Request, res: Response) => {
     res.json(passes);
   } catch (error) {
     console.error('My passes error:', error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Failed to get user passes' });
   }
 });
@@ -211,105 +238,44 @@ router.get('/my-passes/:userId', async (req: Request, res: Response) => {
 // ============================================
 router.post('/checkin', async (req: Request, res: Response) => {
   try {
-    const { qrCode } = req.body;
+    const scanner =
+      isLocalDevelopment && !req.headers.authorization
+        ? null
+        : await authenticateRequest(prisma, req, {
+            requiredRoles: ['ADMIN', 'VENUE_OWNER'],
+          });
 
-    if (!qrCode) return res.status(400).json({ error: 'qrCode is required' });
-
-    // First check if it's a line skip pass
-    const pass = await prisma.lineSkipPass.findUnique({
-      where: { qrCode },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        event: { select: { id: true, name: true } },
-        venue: { select: { id: true, name: true } },
-      },
+    const result = await prisma.$transaction(async (tx) => {
+      return scanQrCode(tx, {
+        qrCode: req.body.qrCode || '',
+        venueId: typeof req.body.venueId === 'string' ? req.body.venueId : undefined,
+        scanner,
+      });
     });
 
-    if (!pass) {
-      // Check if it's a regular ticket QR code
-      const ticket = await prisma.ticket.findUnique({
-        where: { qrCode },
-        include: {
-          user: { select: { id: true, name: true, email: true } },
-          tier: { select: { name: true, eventId: true } },
-        },
-      });
+    const passType = (result as any).passType;
+    const legacyResult = {
+      ...result,
+      passType:
+        passType === 'FAST_LANE'
+          ? 'line-skip'
+          : passType === 'STANDARD'
+            ? 'ticket'
+            : passType,
+    };
 
-      if (!ticket) {
-        return res.status(404).json({
-          valid: false,
-          color: 'red',
-          message: 'Invalid QR code — not recognized',
-        });
-      }
+    const statusCode = result.success
+      ? 200
+      : result.status === 'INVALID'
+        ? 404
+        : 400;
 
-      // Handle regular ticket scan
-      if (ticket.status === 'USED') {
-        return res.json({
-          valid: false,
-          color: 'yellow',
-          message: 'Ticket already used',
-          customerName: ticket.user.name || ticket.user.email,
-          ticketType: ticket.tier.name,
-          passType: 'ticket',
-        });
-      }
-
-      // Mark ticket as used
-      await prisma.ticket.update({
-        where: { id: ticket.id },
-        data: { status: 'USED' },
-      });
-
-      return res.json({
-        valid: true,
-        color: 'green',
-        message: 'Valid ticket — entry approved',
-        customerName: ticket.user.name || ticket.user.email,
-        ticketType: ticket.tier.name,
-        passType: 'ticket',
-      });
-    }
-
-    // Handle line skip pass
-    if (pass.status === 'USED') {
-      return res.json({
-        valid: false,
-        color: 'yellow',
-        message: `Line skip pass already used at ${pass.usedAt?.toLocaleString()}`,
-        customerName: pass.user.name || pass.user.email,
-        passType: 'line-skip',
-      });
-    }
-
-    if (pass.status === 'EXPIRED') {
-      return res.json({
-        valid: false,
-        color: 'red',
-        message: 'Line skip pass has expired',
-        customerName: pass.user.name || pass.user.email,
-        passType: 'line-skip',
-      });
-    }
-
-    // Mark as used
-    await prisma.lineSkipPass.update({
-      where: { id: pass.id },
-      data: { status: 'USED', usedAt: new Date() },
-    });
-
-    res.json({
-      valid: true,
-      color: 'green',
-      message: '⚡ FAST LANE — Skip the line!',
-      customerName: pass.user.name || pass.user.email,
-      eventName: pass.event.name,
-      venueName: pass.venue.name,
-      passType: 'line-skip',
-      price: pass.price,
-    });
+    res.status(statusCode).json(legacyResult);
   } catch (error) {
     console.error('Line skip checkin error:', error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Failed to process check-in' });
   }
 });

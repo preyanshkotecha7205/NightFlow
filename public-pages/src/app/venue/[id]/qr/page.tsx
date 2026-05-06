@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { Smartphone, Zap, ArrowDown } from 'lucide-react';
+import { buildPublicApiUrl } from '@/lib/api';
 
 export default function VenueQRPoster() {
   const { id } = useParams();
@@ -12,9 +13,8 @@ export default function VenueQRPoster() {
   useEffect(() => {
     // We'll fetch venue details to show the name
     const fetchVenue = async () => {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightflow-api.vercel.app";
       try {
-        const res = await fetch(`${API_BASE_URL}/venues/${id}`);
+        const res = await fetch(buildPublicApiUrl(`/venues/${id}`));
         if (res.ok) {
           const data = await res.json();
           setVenue(data);

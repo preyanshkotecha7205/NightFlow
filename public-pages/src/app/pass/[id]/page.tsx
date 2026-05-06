@@ -5,8 +5,7 @@ import { useParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, X, ShieldAlert, Smartphone, Clock, Zap } from 'lucide-react';
 import Link from 'next/link';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightflow-api.vercel.app";
+import { buildPublicApiUrl } from '@/lib/api';
 
 export default function FastLanePassPage() {
   const { id } = useParams();
@@ -20,7 +19,7 @@ export default function FastLanePassPage() {
     const fetchPass = async () => {
       try {
         // Fetch the ticket/pass by the Checkout Session ID
-        const res = await fetch(`${API_BASE_URL}/tickets/${id}`);
+        const res = await fetch(buildPublicApiUrl(`/tickets/${id}`));
         if (res.ok) {
           const data = await res.json();
           setPass(data);

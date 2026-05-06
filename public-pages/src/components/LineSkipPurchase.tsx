@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "https://nightflow-api.vercel.app";
+import { buildPublicApiUrl } from "@/lib/api";
+import { buildPublicAuthHeaders } from "@/lib/session";
 
 interface LineSkipPurchaseProps {
   eventId: string;
@@ -18,7 +18,7 @@ export default function LineSkipPurchase({ eventId, eventName }: LineSkipPurchas
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/line-skip/status/${eventId}`);
+        const res = await fetch(buildPublicApiUrl(`/line-skip/status/${eventId}`));
         if (res.ok) {
           const data = await res.json();
           setStats(data);
@@ -40,13 +40,10 @@ export default function LineSkipPurchase({ eventId, eventName }: LineSkipPurchas
     setPurchaseResult(null);
 
     try {
-      // Standard Purchase Flow
-      const res = await fetch(`${API_BASE_URL}/fast-lane/${eventId}/fast-lane-purchase`, {
+      const res = await fetch(buildPublicApiUrl(`/fast-lane/${eventId}/fast-lane-purchase`), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: "customer-placeholder-id", // In real use, this would be the logged-in user
-        }),
+        headers: buildPublicAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({}),
       });
 
       if (res.ok) {
@@ -59,6 +56,10 @@ export default function LineSkipPurchase({ eventId, eventName }: LineSkipPurchas
         }
       } else {
         const error = await res.json();
+        if (res.status === 401) {
+          alert("Private beta purchases now require a signed-in Nightflow account in the mobile app.");
+          return;
+        }
         alert(error.error || "Purchase failed");
       }
     } catch (error) {

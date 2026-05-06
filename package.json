@@ -1,0 +1,10 @@
+{
+  "name": "nightflow-workspace",
+  "private": true,
+  "scripts": {
+    "dev:monitor": "node scripts/dev-monitor.mjs",
+    "dev:status": "node scripts/dev-status.mjs",
+    "dev:logs": "node scripts/dev-status.mjs --tail 120",
+    "sync:month-events": "npm --prefix backend run sync:neon:month"
+  }
+}

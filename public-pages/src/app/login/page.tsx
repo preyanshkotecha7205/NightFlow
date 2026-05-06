@@ -3,8 +3,13 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Zap, MapPin, Lock, Mail, ArrowRight } from 'lucide-react';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { buildPublicApiUrl } from '@/lib/api';
+import { persistPublicSession, type PublicAuthSession } from '@/lib/session';
+const DEMO_ACCOUNTS = [
+  { label: 'Guest Demo', email: 'demo-user@nightflow.app', password: 'nightflow123' },
+  { label: 'Owner Demo', email: 'owner@thegrandsf.com', password: 'nightflow123' },
+  { label: 'Admin Demo', email: 'admin@nightflow.app', password: 'nightflow123' },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,7 +31,7 @@ export default function LoginPage() {
         ? JSON.stringify({ email, password })
         : JSON.stringify({ email, password, name: email.split('@')[0], role: email.includes('admin@nightflow') ? 'ADMIN' : 'CUSTOMER' });
 
-      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+      const res = await fetch(buildPublicApiUrl(endpoint), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -42,18 +47,23 @@ export default function LoginPage() {
         return;
       }
 
-      // Store token
-      if (data.token) {
-        localStorage.setItem('nightflow_token', data.token);
+      if (data.token && data.user?.id) {
+        persistPublicSession(data as PublicAuthSession);
       }
 
       // Route based on role
       setLoading(false);
-      if (data.user?.role === 'ADMIN') {
-        router.push('/admin');
-      } else {
-        setStep('location');
+      if (isLogin) {
+        router.push('/hub');
+        return;
       }
+
+      if (data.user?.role === 'ADMIN' || data.user?.role === 'VENUE_OWNER') {
+        router.push('/hub');
+        return;
+      }
+
+      setStep('location');
     } catch (err) {
       console.error(err);
       setErrorMsg('Network error. Please try again.');
@@ -68,7 +78,7 @@ export default function LoginPage() {
         async (position) => {
           const { latitude, longitude } = position.coords;
           try {
-            const res = await fetch(`${API_BASE_URL}/events/closest?lat=${latitude}&lng=${longitude}`);
+            const res = await fetch(buildPublicApiUrl(`/events/closest?lat=${latitude}&lng=${longitude}`));
             if (res.ok) {
               const data = await res.json();
               if (data.event) {
@@ -154,6 +164,37 @@ export default function LoginPage() {
             >
                {isLogin ? "Don't have an account? Sign up" : "Already have an account? Log in"}
             </button>
+
+            <div className="pt-4 border-t border-white/10 space-y-3">
+              <p className="text-center text-[10px] uppercase tracking-[0.2em] text-gray-500 font-black">
+                Demo Access
+              </p>
+              <div className="grid gap-2">
+                {DEMO_ACCOUNTS.map((account) => (
+                  <button
+                    key={account.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(account.email);
+                      setPassword(account.password);
+                      setIsLogin(true);
+                      setErrorMsg('');
+                    }}
+                    className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-left hover:border-[var(--accent-cyan)]/40 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-black uppercase tracking-widest text-white">{account.label}</p>
+                        <p className="text-[11px] text-gray-500 font-medium">{account.email}</p>
+                      </div>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-[var(--accent-cyan)]">
+                        Use
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in slide-in-from-bottom-8 duration-500 text-center p-8 bg-white/5 border border-white/10 rounded-[2.5rem] backdrop-blur-xl">

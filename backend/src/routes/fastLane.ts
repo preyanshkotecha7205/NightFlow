@@ -1,12 +1,18 @@
 import express from 'express';
 import { PrismaClient } from '@prisma/client';
-import Stripe from 'stripe';
+import {
+  authenticateRequest,
+  fulfillFastLaneOrder,
+  getPublicAppBaseUrl,
+  isLocalDevelopment,
+  isMockStripe,
+  requireStripeForBeta,
+  stripe,
+  RouteError,
+} from '../lib/betaAccess';
 
 const router = express.Router();
 const prisma = new PrismaClient();
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_placeholder', {
-  apiVersion: '2023-10-16' as any,
-});
 
 // GET /events/:id/line-status
 router.get('/:id/line-status', async (req, res) => {
@@ -47,9 +53,14 @@ router.get('/:id/line-status', async (req, res) => {
 // POST /events/:id/fast-lane-purchase
 router.post('/:id/fast-lane-purchase', async (req, res) => {
   const { id } = req.params;
-  const { userId, promoterCode } = req.body;
+  const { promoterCode } = req.body;
 
   try {
+    const auth = await authenticateRequest(prisma, req, {
+      allowLocalUserFallback: isLocalDevelopment,
+      fallbackUserId: req.body.userId,
+    });
+
     const event = await prisma.event.findUnique({
       where: { id },
       include: { venue: true },
@@ -63,23 +74,49 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
       return res.status(400).json({ error: 'Fast Lane is sold out' });
     }
 
-    // 1. Ensure a valid User ID (use demo user as fallback for frictionless guest checkout)
-    let effectiveUserId = userId;
-    if (!effectiveUserId || effectiveUserId === 'customer-placeholder-id' || effectiveUserId === 'anonymous') {
-      const demoUser = await prisma.user.findFirst({
-        where: { email: 'demo-user@nightflow.app' }
-      });
-      effectiveUserId = demoUser?.id || userId;
-    }
+    const successUrl = `${getPublicAppBaseUrl()}/pass/{CHECKOUT_SESSION_ID}`;
+    const cancelUrl = `${getPublicAppBaseUrl()}/skip?eventId=${event.id}`;
+
+    console.info('[stripe] creating fast-lane checkout session', {
+      mode: isMockStripe ? 'local-mock' : 'stripe',
+      userId: auth.userId,
+      eventId: event.id,
+      venueId: event.venueId,
+      successUrl,
+      cancelUrl,
+      hasPromoterCode: Boolean(promoterCode),
+    });
 
     const order = await prisma.order.create({
       data: {
-        userId: effectiveUserId,
+        userId: auth.userId,
         eventId: event.id,
         paymentStatus: 'PENDING',
         totalAmount: event.fastLanePrice,
       }
     });
+
+    if (isMockStripe) {
+      const { pass } = await prisma.$transaction(async (tx) => {
+        return fulfillFastLaneOrder(tx, {
+          orderId: order.id,
+          paymentIntentId: `local_mock_${order.id}`,
+          userIdOverride: auth.userId,
+        });
+      });
+
+      return res.json({
+        mockCheckout: true,
+        passId: pass.id,
+        qrCode: pass.qrCode,
+        venueName: event.venue.name,
+        eventName: event.name,
+        checkoutMode: 'local-mock',
+        message: 'Local Fast Lane purchase completed without Stripe.',
+      });
+    }
+
+    requireStripeForBeta();
 
     // 2. Create Stripe Checkout Session
     const session = await stripe.checkout.sessions.create({
@@ -98,13 +135,13 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
         },
       ],
       mode: 'payment',
-      success_url: `${process.env.PUBLIC_URL || 'https://nightflow.app'}/pass/{CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.PUBLIC_URL || 'https://nightflow.app'}/skip?eventId=${event.id}`,
+      success_url: successUrl,
+      cancel_url: cancelUrl,
       client_reference_id: order.id,
       metadata: {
         orderId: order.id,
         eventId: event.id,
-        userId: userId || 'anonymous',
+        userId: auth.userId,
         type: 'FAST_LANE',
         promoterCode: promoterCode || '',
       },
@@ -116,9 +153,24 @@ router.post('/:id/fast-lane-purchase', async (req, res) => {
       data: { stripeSessionId: session.id }
     });
 
-    res.json({ url: session.url });
+    console.info('[stripe] fast-lane checkout session created', {
+      orderId: order.id,
+      sessionId: session.id,
+      eventId: event.id,
+      userId: auth.userId,
+    });
+
+    res.json({ url: session.url, sessionId: session.id, orderId: order.id });
   } catch (error) {
-    console.error('Error creating fast lane purchase:', error);
+    console.error('[stripe] fast-lane checkout error', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      code: error instanceof RouteError ? error.code : 'UNKNOWN',
+      stack: error instanceof Error ? error.stack : undefined,
+      eventId: id,
+    });
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });

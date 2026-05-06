@@ -4,10 +4,11 @@ import React, { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { Html5QrcodeScanner, Html5Qrcode } from 'html5-qrcode';
 import { ArrowLeft, X, Check, AlertTriangle, Camera, QrCode, Zap as Zapata } from 'lucide-react';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { buildPublicApiUrl } from '@/lib/api';
+import { buildPublicAuthHeaders, readPublicSession } from '@/lib/session';
 
 export default function WebScanner() {
+  const session = readPublicSession();
   const [qrInput, setQrInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any>(null);
@@ -62,9 +63,9 @@ export default function WebScanner() {
     // We just pass it through.
     
     try {
-      const res = await fetch(`${API_BASE_URL}/tickets/scan`, {
+      const res = await fetch(buildPublicApiUrl('/tickets/scan'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildPublicAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ qrCode: code.trim() }),
       });
       
@@ -201,7 +202,11 @@ export default function WebScanner() {
           <ArrowLeft size={24} />
         </Link>
         <h1 className="text-xl font-black uppercase italic tracking-tighter">Nightflow Scanner</h1>
-        <div className="w-8" />
+        <div className="text-right">
+          <p className="text-[10px] font-black uppercase tracking-widest text-[var(--accent-cyan)]">
+            {session?.user?.role || 'Demo'}
+          </p>
+        </div>
       </nav>
 
       <main className="flex flex-col h-[calc(100vh-70px)]">

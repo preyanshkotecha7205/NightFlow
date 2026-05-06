@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { PrismaClient, LineSkipStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { getAppBaseUrl } from '../lib/env';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -85,6 +86,8 @@ router.post('/create-pass', async (req, res) => {
     const StripePkg = require('stripe');
     const stripeClient = new StripePkg(process.env.STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' });
 
+    const publicAppBaseUrl = getAppBaseUrl();
+
     const session = await stripeClient.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: [
@@ -101,8 +104,8 @@ router.post('/create-pass', async (req, res) => {
         },
       ],
       mode: 'payment',
-      success_url: `${process.env.PUBLIC_URL || 'http://localhost:3001'}/pass/{CHECKOUT_SESSION_ID}`,
-      cancel_url: `${process.env.PUBLIC_URL || 'http://localhost:3001'}/monroe`,
+      success_url: `${publicAppBaseUrl}/pass/{CHECKOUT_SESSION_ID}`,
+      cancel_url: `${publicAppBaseUrl}/monroe`,
       client_reference_id: order.id,
       metadata: {
         orderId: order.id,

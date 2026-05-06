@@ -3,8 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Zap, Clock, MapPin, ArrowRight, ArrowLeft, Users, Music, ShieldCheck } from 'lucide-react';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { buildPublicApiUrl } from '@/lib/api';
 
 export default function MonroeDemoPage() {
   const router = useRouter();
@@ -13,7 +12,7 @@ export default function MonroeDemoPage() {
   const handleGetPass = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/demo/create-pass`, {
+      const res = await fetch(buildPublicApiUrl('/demo/create-pass'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });

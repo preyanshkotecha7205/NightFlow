@@ -31,3 +31,10 @@ body {
   transform: translateY(-2px);
   box-shadow: 0 4px 20px rgba(0, 255, 204, 0.4);
 }
+
+/* Scrollbar Hide */
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Smooth scroll */
+html { scroll-behavior: smooth; }

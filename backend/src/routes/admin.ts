@@ -1,22 +1,99 @@
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma';
 
 const router = Router();
-const prisma = new PrismaClient();
 
-// Admin middleware — in production, verify JWT and check role
-const requireAdmin = (req: any, res: any, next: any) => {
-  // For MVP: check header or allow if role from token is ADMIN
-  // In production: decode JWT, verify user.role === 'ADMIN'
-  const adminKey = req.headers['x-admin-key'];
-  if (adminKey === (process.env.ADMIN_KEY || 'nightflow-admin-2026')) {
-    next();
-  } else {
-    res.status(403).json({ error: 'Admin access required' });
-  }
+const parseOptionalString = (value: unknown) => {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+
+  const normalized = String(value).trim();
+  return normalized.length > 0 ? normalized : null;
 };
 
-router.use(requireAdmin);
+const parseRequiredString = (value: unknown, field: string) => {
+  const normalized = String(value ?? '').trim();
+  if (!normalized) {
+    throw new Error(`${field} is required`);
+  }
+
+  return normalized;
+};
+
+const parseOptionalInt = (value: unknown, field: string) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return undefined;
+
+  const parsed = parseInt(String(value), 10);
+  if (Number.isNaN(parsed)) {
+    throw new Error(`${field} must be a whole number`);
+  }
+
+  return parsed;
+};
+
+const parseOptionalFloat = (value: unknown, field: string) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return undefined;
+
+  const parsed = parseFloat(String(value));
+  if (Number.isNaN(parsed)) {
+    throw new Error(`${field} must be a number`);
+  }
+
+  return parsed;
+};
+
+const parseOptionalDate = (value: unknown) => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return undefined;
+
+  const parsed = new Date(String(value));
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('date must be a valid datetime');
+  }
+
+  return parsed;
+};
+
+const buildEventPayload = (body: Record<string, unknown>) => {
+  const data: Record<string, unknown> = {};
+
+  if (body.venueId !== undefined) data.venueId = parseRequiredString(body.venueId, 'venueId');
+  if (body.name !== undefined) data.name = parseRequiredString(body.name, 'name');
+
+  const date = parseOptionalDate(body.date);
+  if (date !== undefined) data.date = date;
+
+  const description = parseOptionalString(body.description);
+  if (description !== undefined) data.description = description;
+
+  const imageUrl = parseOptionalString(body.imageUrl);
+  if (imageUrl !== undefined) data.imageUrl = imageUrl;
+
+  const city = parseOptionalString(body.city);
+  if (city !== undefined) data.city = city;
+
+  const neighborhood = parseOptionalString(body.neighborhood);
+  if (neighborhood !== undefined) data.neighborhood = neighborhood;
+
+  const slug = parseOptionalString(body.slug);
+  if (slug !== undefined) data.slug = slug;
+
+  const capacity = parseOptionalInt(body.capacity, 'capacity');
+  if (capacity !== undefined) data.capacity = capacity;
+
+  const waitTimeMinutes = parseOptionalInt(body.waitTimeMinutes, 'waitTimeMinutes');
+  if (waitTimeMinutes !== undefined) data.waitTimeMinutes = waitTimeMinutes;
+
+  const fastLaneCapacity = parseOptionalInt(body.fastLaneCapacity, 'fastLaneCapacity');
+  if (fastLaneCapacity !== undefined) data.fastLaneCapacity = fastLaneCapacity;
+
+  const fastLanePrice = parseOptionalFloat(body.fastLanePrice, 'fastLanePrice');
+  if (fastLanePrice !== undefined) data.fastLanePrice = fastLanePrice;
+
+  return data;
+};
 
 // ============================================
 // External Venue Intel Scraper
@@ -137,7 +214,7 @@ router.get('/venues', async (req: Request, res: Response) => {
 
 router.patch('/venues/:id/approve', async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const { approved } = req.body;
 
     const venue = await prisma.venue.update({
@@ -156,11 +233,35 @@ router.patch('/venues/:id/approve', async (req: Request, res: Response) => {
 // ============================================
 router.get('/events', async (req: Request, res: Response) => {
   try {
+    const venueId = typeof req.query.venueId === 'string' ? req.query.venueId : undefined;
+    const upcomingOnly = req.query.upcomingOnly === 'true';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
+    const where: any = {};
+    if (venueId) where.venueId = venueId;
+    if (upcomingOnly) where.date = { gte: new Date(new Date().setHours(0, 0, 0, 0)) };
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { city: { contains: search, mode: 'insensitive' } },
+        { neighborhood: { contains: search, mode: 'insensitive' } },
+        { venue: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
     const events = await prisma.event.findMany({
+      where,
       include: {
         venue: { select: { id: true, name: true, city: true } },
+        _count: {
+          select: {
+            orders: true,
+            lineSkipPasses: true,
+            ticketTiers: true,
+          },
+        },
       },
-      orderBy: { date: 'desc' },
+      orderBy: { date: 'asc' },
     });
     res.json(events);
   } catch (error) {
@@ -168,25 +269,101 @@ router.get('/events', async (req: Request, res: Response) => {
   }
 });
 
+router.post('/events', async (req: Request, res: Response) => {
+  try {
+    const payload = buildEventPayload(req.body || {});
+
+    if (!payload.venueId || !payload.name || !payload.date) {
+      return res.status(400).json({ error: 'venueId, name, and date are required' });
+    }
+
+    const event = await prisma.event.create({
+      data: {
+        venueId: payload.venueId as string,
+        name: payload.name as string,
+        date: payload.date as Date,
+        description: (payload.description as string | null | undefined) ?? null,
+        imageUrl: (payload.imageUrl as string | null | undefined) ?? null,
+        city: (payload.city as string | null | undefined) ?? null,
+        neighborhood: (payload.neighborhood as string | null | undefined) ?? null,
+        slug: (payload.slug as string | null | undefined) ?? `event-${Date.now()}`,
+        capacity: typeof payload.capacity === 'number' ? payload.capacity : 0,
+        waitTimeMinutes: typeof payload.waitTimeMinutes === 'number' ? payload.waitTimeMinutes : 30,
+        fastLanePrice: typeof payload.fastLanePrice === 'number' ? payload.fastLanePrice : 20,
+        fastLaneCapacity: typeof payload.fastLaneCapacity === 'number' ? payload.fastLaneCapacity : 100,
+      },
+      include: {
+        venue: { select: { id: true, name: true, city: true } },
+      },
+    });
+
+    res.status(201).json({
+      message: `Event ${event.name} created successfully`,
+      event,
+    });
+  } catch (error: any) {
+    const message = error?.message || 'Failed to create event';
+    const status = /required|valid|whole number|must be a number/i.test(message) ? 400 : 500;
+    res.status(status).json({ error: message });
+  }
+});
+
 router.patch('/events/:id', async (req: Request, res: Response) => {
   try {
-    const { id } = req.params;
-    const { fastLanePrice, fastLaneCapacity, waitTimeMinutes } = req.body;
-
-    // Build dynamic update object
-    const dataToUpdate: any = {};
-    if (fastLanePrice !== undefined) dataToUpdate.fastLanePrice = parseFloat(fastLanePrice);
-    if (fastLaneCapacity !== undefined) dataToUpdate.fastLaneCapacity = parseInt(fastLaneCapacity);
-    if (waitTimeMinutes !== undefined) dataToUpdate.waitTimeMinutes = parseInt(waitTimeMinutes);
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const dataToUpdate = buildEventPayload(req.body || {});
 
     const event = await prisma.event.update({
       where: { id },
       data: dataToUpdate,
+      include: {
+        venue: { select: { id: true, name: true, city: true } },
+      },
     });
 
     res.json({ message: `Event ${event.name} properties updated masterfully`, event });
+  } catch (error: any) {
+    const message = error?.message || 'Failed to override event properties';
+    const status = /required|valid|whole number|must be a number/i.test(message) ? 400 : 500;
+    res.status(status).json({ error: message });
+  }
+});
+
+router.delete('/events/:id', async (req: Request, res: Response) => {
+  try {
+    const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+    const [event, orderCount, passCount, ticketCount] = await Promise.all([
+      prisma.event.findUnique({
+        where: { id },
+        include: { ticketTiers: { select: { id: true } } },
+      }),
+      prisma.order.count({ where: { eventId: id } }),
+      prisma.lineSkipPass.count({ where: { eventId: id } }),
+      prisma.ticket.count({ where: { tier: { eventId: id } } }),
+    ]);
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found' });
+    }
+
+    if (orderCount > 0 || passCount > 0 || ticketCount > 0) {
+      return res.status(409).json({
+        error: 'This event already has live commerce data. Edit it instead of deleting it.',
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (event.ticketTiers.length > 0) {
+        await tx.ticketTier.deleteMany({ where: { eventId: id } });
+      }
+
+      await tx.event.delete({ where: { id } });
+    });
+
+    res.json({ message: `Event ${event.name} deleted successfully` });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to override event properties' });
+    res.status(500).json({ error: 'Failed to delete event' });
   }
 });
 

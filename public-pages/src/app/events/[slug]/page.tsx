@@ -2,8 +2,7 @@ import React from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import LineSkipPurchase from '@/components/LineSkipPurchase';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://nightflow-api.vercel.app';
+import { buildPublicApiUrl } from '@/lib/api';
 
 type Props = {
   params: { slug: string };
@@ -12,7 +11,7 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await Promise.resolve(params);
   try {
-     const res = await fetch(`${API_BASE_URL}/events/slug/${slug}`, { next: { revalidate: 60 } });
+     const res = await fetch(buildPublicApiUrl(`/events/slug/${slug}`), { next: { revalidate: 60 } });
      if (!res.ok) return { title: 'Event Not Found - Nightflow' };
      
      const event = await res.json();
@@ -28,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EventPage({ params }: Props) {
   const { slug } = await Promise.resolve(params);
   
-  const res = await fetch(`${API_BASE_URL}/events/slug/${slug}`, { 
+  const res = await fetch(buildPublicApiUrl(`/events/slug/${slug}`), { 
     next: { revalidate: 10 },
   });
   
@@ -42,6 +41,9 @@ export default async function EventPage({ params }: Props) {
 
   const event = await res.json();
   const dateObj = new Date(event.date);
+  const heroImage = typeof event.imageUrl === 'string' && /^https?:\/\//i.test(event.imageUrl)
+    ? event.imageUrl
+    : null;
   
   // Format dates matching LineLeap "Today, Mar 28"
   const formattedDate = dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -49,7 +51,12 @@ export default async function EventPage({ params }: Props) {
   const dateDisplay = isToday ? `Today, ${formattedDate.split(', ')[1]}` : formattedDate;
   
   return (
-    <main className="min-h-screen bg-[#0a0a0a] text-white pb-32 font-sans selection:bg-[var(--accent-cyan)] selection:text-black">
+    <main className="min-h-screen bg-[#0a0a0a] text-white pb-32 font-sans selection:bg-[var(--accent-cyan)] selection:text-black relative overflow-hidden">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,255,204,0.12),transparent_30%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,0,204,0.10),transparent_28%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom,rgba(56,189,248,0.08),transparent_35%)]" />
+      </div>
       <div className="max-w-xl mx-auto w-full relative">
         {/* Top Navbar */}
         <nav className="flex items-center justify-between p-6 sticky top-0 bg-[#0a0a0a]/80 backdrop-blur-md z-50">
@@ -68,12 +75,16 @@ export default async function EventPage({ params }: Props) {
         {/* Hero Image Poster (Unified text overlaid on image) */}
         <div className="px-6 mt-2 relative">
           <div className="w-full aspect-[4/5] rounded-[2.5rem] bg-[#121212] border border-white/5 shadow-2xl overflow-hidden relative group">
-             <img 
-               src="https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=800&q=80" 
-               alt="Event Cover" 
-               className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:opacity-90 group-hover:scale-105 transition-all duration-700" 
-             />
+             {heroImage ? (
+               <img 
+                 src={heroImage}
+                 alt="Event Cover" 
+                 className="absolute inset-0 w-full h-full object-cover opacity-75 group-hover:opacity-95 group-hover:scale-105 transition-all duration-700" 
+               />
+             ) : null}
              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/50 to-transparent" />
+             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,255,204,0.18),transparent_28%)]" />
+             <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,rgba(255,0,204,0.12),transparent_34%)]" />
              
              {/* Overlay Text Content */}
              <div className="absolute bottom-0 left-0 right-0 p-8 flex flex-col justify-end">
@@ -81,7 +92,7 @@ export default async function EventPage({ params }: Props) {
                    {event.venue?.name || 'NIGHTFLOW'}
                 </span>
                 <h1 className="text-3xl md:text-4xl font-black uppercase tracking-tight leading-tight text-white mb-3 drop-shadow-xl" style={{ textWrap: 'balance' }}>
-                  {event.name}
+                  {event.name} @ {event.venue?.name || 'Venue TBA'}
                 </h1>
                 <p className="text-gray-300 font-medium flex items-center gap-2 text-sm drop-shadow-md">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>

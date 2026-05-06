@@ -4,11 +4,12 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Calendar, Clock, DollarSign, Users, Zap } from 'lucide-react';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+import { buildPublicApiUrl } from '@/lib/api';
+import { buildPublicAuthHeaders, readPublicSession } from '@/lib/session';
 
 export default function AddEventPage() {
   const router = useRouter();
+  const session = readPublicSession();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -28,11 +29,11 @@ export default function AddEventPage() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/events`, {
+      const res = await fetch(buildPublicApiUrl('/events'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildPublicAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
-          venueId: 'placeholder-venue-id', // MVP auto-pickup
+          venueId: session?.user?.role === 'ADMIN' ? 'placeholder-venue-id' : undefined,
           name: formData.name,
           date: new Date(formData.date).toISOString(),
           description: formData.description,
@@ -155,6 +156,9 @@ export default function AddEventPage() {
               {loading ? 'Initializing Event...' : 'Deploy Event to Live Map'}
             </button>
           </div>
+          <p className="text-center text-xs text-gray-500">
+            This uses your signed-in owner account. If venue assignment is missing, we keep the demo focused on the live event list instead of forcing this flow.
+          </p>
         </form>
       </main>
     </div>

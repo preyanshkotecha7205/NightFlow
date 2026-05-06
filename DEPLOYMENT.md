@@ -1,165 +1,227 @@
-# Nightflow — Deployment & Testing Guide
+# Nightflow Deployment Guide
 
-## Architecture Overview
+## Recommended Staging Path
 
-```
-staging.nightflow.app        → Next.js Public Event Pages
-dashboard-staging.nightflow.app → React Venue Dashboard
-api-staging.nightflow.app    → Node.js Express API
-PostgreSQL (RDS)             → Database
-```
+The cleanest staging setup for the current repo is:
 
----
+```text
+mobile beta (Expo / TestFlight)
+        |
+        v
+api-staging.<your-domain>  -> backend/api/index.ts on Vercel
+        |
+        v
+managed Postgres           -> Neon, Supabase, Railway Postgres, or RDS
 
-## 1. Deploy the Database
-
-### Local (Docker Compose)
-```bash
-cd nightflow
-docker compose up postgres -d       # Start PostgreSQL
-cd backend
-npm run db:push                      # Apply schema to DB
-npm run seed                         # Seed test data
+dashboard-staging.<your-domain> -> web-dashboard static build
+staging.<your-domain>           -> public-pages app
 ```
 
-### Staging / Production (AWS RDS)
-1. Create an RDS PostgreSQL instance (16+)
-2. Set `DATABASE_URL` in your environment
-3. Apply schema: `npx prisma migrate deploy`
-4. Seed test data: `npm run seed`
+Why this is the best fit right now:
 
----
+- The backend already has a serverless entrypoint in [backend/api/index.ts](/Users/pk/Documents/New%20project/nightflow/backend/api/index.ts).
+- The backend already has a Vercel routing config in [backend/vercel.json](/Users/pk/Documents/New%20project/nightflow/backend/vercel.json).
+- Local Node boot and serverless boot both reuse the same shared app factory in [backend/src/lib/app.ts](/Users/pk/Documents/New%20project/nightflow/backend/src/lib/app.ts).
+- The environment contract is already centralized in [backend/src/lib/env.ts](/Users/pk/Documents/New%20project/nightflow/backend/src/lib/env.ts).
 
-## 2. Deploy the Backend API
+That means Vercel is the lowest-friction staging host for the API. It avoids introducing Docker, ECS, or ALB work before the private beta loop is validated.
 
-### Local
-```bash
-cd nightflow/backend
-cp .env.development .env
-npm run dev
-# API runs at http://localhost:3000
-# Verify: curl http://localhost:3000/health
-```
+## Runtime Contract
 
-### Docker (Staging/Prod)
-```bash
-cd nightflow
-docker compose up --build -d
-# API runs at http://localhost:3000
-```
+### Backend
 
-### AWS ECS Fargate
-1. Push Docker image to ECR: `docker build -t nightflow-api ./backend`
-2. Create ECS Task Definition with env vars from `.env.staging`
-3. Deploy behind an ALB at `api-staging.nightflow.app`
+Set these explicitly in staging and production:
 
-**Required env vars:**
-| Variable | Description |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `JWT_SECRET` | Token signing secret (32+ chars) |
-| `STRIPE_SECRET_KEY` | `sk_test_...` for staging |
-| `STRIPE_WEBHOOK_SECRET` | From Stripe Dashboard → Webhooks |
-| `DASHBOARD_URL` | `https://dashboard-staging.nightflow.app` |
-| `PUBLIC_URL` | `https://staging.nightflow.app` |
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `NODE_ENV` | yes | `staging` or `production` |
+| `PORT` | host-managed | optional on serverless, defaults to `3000` locally |
+| `DATABASE_URL` | yes | managed Postgres connection string |
+| `JWT_SECRET` | yes | no fallback outside local development |
+| `AUTH_TOKEN_TTL` | optional | defaults to `7d` |
+| `ADMIN_KEY` | yes | required outside local development |
+| `STRIPE_SECRET_KEY` | yes | use Stripe test key in staging |
+| `STRIPE_WEBHOOK_SECRET` | yes | webhook secret for the staging endpoint |
+| `DASHBOARD_URL` | yes | full origin, e.g. `https://dashboard-staging.<your-domain>` |
+| `PUBLIC_URL` | yes | full origin, e.g. `https://staging.<your-domain>` |
+| `CORS_ORIGINS` | optional | comma-separated extra origins such as Expo device URLs |
 
----
+### Mobile
 
-## 3. Deploy the Web Dashboard
+For private beta builds, set:
 
-### Local
-```bash
-cd nightflow/web-dashboard
-npm run dev
-# Dashboard runs at http://localhost:5173
-```
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | yes | should point at `https://api-staging.<your-domain>` |
 
-### Staging
-```bash
-cd nightflow/web-dashboard
-VITE_API_URL=https://api-staging.nightflow.app npm run build
-# Deploy `dist/` to S3 + CloudFront at dashboard-staging.nightflow.app
-```
+### Web Surfaces
 
----
+| App | Variable | Example |
+| --- | --- | --- |
+| `web-dashboard` | `VITE_API_URL` | `https://api-staging.<your-domain>` |
+| `public-pages` | `NEXT_PUBLIC_API_URL` | `https://api-staging.<your-domain>` |
 
-## 4. Deploy the Public Event Pages (Next.js)
+## Staging Deployment Steps
 
-### Local
-```bash
-cd nightflow/public-pages
-npm run dev -- -p 3001
-# Runs at http://localhost:3001
-```
+### 1. Database
 
-### Staging (AWS Amplify or Vercel)
-Set env var: `NEXT_PUBLIC_API_URL=https://api-staging.nightflow.app`
+Use any managed Postgres that gives you a stable connection string and SSL support.
 
----
+Recommended order:
 
-## 5. Configure Stripe
-
-### Test Mode Setup
-1. Go to [dashboard.stripe.com](https://dashboard.stripe.com)
-2. Toggle **Test Mode** (top-right)
-3. Copy your **Test Secret Key** → `STRIPE_SECRET_KEY`
-4. Go to **Developers → Webhooks → Add endpoint**
-   - Endpoint URL: `https://api-staging.nightflow.app/webhooks`
-   - Events: `checkout.session.completed`
-5. Copy the **Webhook Signing Secret** → `STRIPE_WEBHOOK_SECRET`
-
-### Test Card Numbers
-| Card | Scenario |
-|---|---|
-| `4242 4242 4242 4242` | Success |
-| `4000 0000 0000 9995` | Declined |
-| `4000 0000 0000 3220` | 3D Secure required |
-
-Use any future expiry, any CVC, any ZIP.
-
----
-
-## 6. Mobile App (Staging)
+1. Create a staging database.
+2. Set `DATABASE_URL`.
+3. Apply schema:
 
 ```bash
-cd nightflow/mobile-app
-# Update API URL in the app config to point to staging:
-# API_BASE_URL = "https://api-staging.nightflow.app"
-npx expo start
+cd "/Users/pk/Documents/New project/nightflow/backend"
+npx prisma migrate deploy
 ```
 
----
+4. Seed beta data:
 
-## 7. End-to-End Test Flow
+```bash
+npm run seed
+```
 
-After seeding:
+### 2. Backend API
 
-| Step | Action | Verify |
-|---|---|---|
-| 1 | Login as `venue@nightflow.app` / `nightflow123` | Dashboard loads with analytics |
-| 2 | Go to Create Event, publish "Test Event" | Event appears in dashboard list |
-| 3 | Open `http://localhost:3001/events/neon-nights-sf` | SSR page shows event details + tickets |
-| 4 | `POST /payments/create-checkout-session` with tier + user | Returns Stripe Checkout URL |
-| 5 | Complete payment with card `4242 4242 4242 4242` | Stripe webhook fires |
-| 6 | Check `GET /tickets?userId=...` | Ticket with QR code exists |
-| 7 | `POST /tickets/scan` with the QR code | Returns VALID, creates CheckIn |
-| 8 | `POST /tickets/scan` again with same QR | Returns ERROR (duplicate) |
-| 9 | Check `GET /analytics/venue/:venueId` | Revenue + ticket count updated |
+Current best path: Vercel serverless deployment from the `backend` directory.
 
-### Promoter Referral Test
-| Step | Action | Verify |
-|---|---|---|
-| 1 | `POST /promoters/links` with eventId + userId | Returns refCode `PROMO-SF-2026` |
-| 2 | Purchase with `refCode: "PROMO-SF-2026"` in checkout body | PromoterSale created |
-| 3 | `GET /promoters/stats/:userId` | Shows commission amount |
+Entrypoints already in place:
 
----
+- [backend/api/index.ts](/Users/pk/Documents/New%20project/nightflow/backend/api/index.ts)
+- [backend/vercel.json](/Users/pk/Documents/New%20project/nightflow/backend/vercel.json)
 
-## 8. Test Accounts (After Seeding)
+Recommended Vercel project shape:
+
+- import or connect the repo as a separate backend project
+- set the project root directory to `backend`
+- keep the serverless entrypoint at `api/index.ts`
+- assign the staging custom domain to that backend project, for example `api-staging.<your-domain>`
+
+Why this matters:
+
+- it matches the existing `vercel.json` routing without extra rewrites
+- it keeps backend env vars isolated from the static dashboard/public projects
+- it lets local `src/index.ts` and serverless `api/index.ts` continue sharing the same boot path
+
+Health check after deploy:
+
+```text
+https://api-staging.<your-domain>/health
+```
+
+Expected response includes:
+
+- `status: "ok"`
+- `server: "nightflow-api"`
+- `environment: "staging"`
+
+### 3. Public Pages
+
+`public-pages` should point at the same staging API via `NEXT_PUBLIC_API_URL`.
+
+Recommended staging origin:
+
+```text
+https://staging.<your-domain>
+```
+
+Important:
+
+- `PUBLIC_URL` should be the origin only, not a path
+- the public app needs to serve `/pass/:sessionId` and `/skip?eventId=...` on that host
+
+### 4. Web Dashboard
+
+`web-dashboard` is currently a static Vite-style build and should point at the same staging API via `VITE_API_URL`.
+
+Recommended staging origin:
+
+```text
+https://dashboard-staging.<your-domain>
+```
+
+Important:
+
+- `DASHBOARD_URL` should be the origin only, not a path
+- the dashboard needs to serve `/success` and `/cancel` on that host
+
+### 5. Mobile Beta
+
+For simulator or Expo dev against staging:
+
+```bash
+cd "/Users/pk/Documents/New project/nightflow/mobile-app"
+EXPO_PUBLIC_API_URL=https://api-staging.<your-domain> npx expo start
+```
+
+For TestFlight, the same API origin should be baked into the build-time environment.
+
+## Stripe Staging Notes
+
+Use Stripe test mode only in staging.
+
+Webhook target:
+
+```text
+https://api-staging.<your-domain>/webhooks
+```
+
+The Fast Lane beta loop depends on:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+
+Webhook/body parsing note:
+
+- the current serverless setup is compatible with Stripe webhooks because [backend/src/lib/app.ts](/Users/pk/Documents/New%20project/nightflow/backend/src/lib/app.ts) mounts `/webhooks` with `express.raw(...)` before the JSON parser
+- keep the webhook target on the same backend project/domain as the rest of the API
+
+## CORS And Origin Notes
+
+- `DASHBOARD_URL` and `PUBLIC_URL` are normalized as origins by the backend, so use values like `https://dashboard-staging.example.com`, not `https://dashboard-staging.example.com/app`
+- `CORS_ORIGINS` should contain exact extra origins only
+- Vercel preview URLs are not auto-whitelisted; if you want preview deployments for the dashboard or public pages to hit staging API directly, add those exact preview origins to `CORS_ORIGINS`
+- Expo local development remains allowed separately in local development mode
+
+## Private Beta Smoke Test
+
+1. Register or log in as a customer.
+2. Open Discover and confirm event search/filter works.
+3. Start a Fast Lane checkout.
+4. Confirm a completed payment creates one pass.
+5. Open Wallet and verify the pass appears once.
+6. Open the QR/pass detail screen and confirm status is active.
+7. Sign in as a `VENUE_OWNER` or `ADMIN`.
+8. Open Scanner and validate the same pass.
+9. Re-scan and confirm the pass returns `already used`.
+
+## Seeded Local Beta Accounts
+
+After running `npm run seed`, local testing accounts are:
 
 | Role | Email | Password |
-|---|---|---|
-| Venue Owner | `venue@nightflow.app` | `nightflow123` |
-| Customer | `customer@nightflow.app` | `nightflow123` |
+| --- | --- | --- |
+| Customer | `demo-user@nightflow.app` | `nightflow123` |
+| Venue Owner | `owner@thegrandsf.com` | `nightflow123` |
+| Admin | `admin@nightflow.app` | `nightflow123` |
 
-**Promoter Ref Link:** `/events/sf-test-party?ref=PROMO-SF-2026`
+## Input Still Needed From You
+
+To finish staging-host prep, these host/domain choices still need to come from you:
+
+1. Root domain for staging, for example `nightflow.app` or another domain you control.
+2. The exact staging API host, for example `api-staging.<your-domain>`.
+3. The exact public-pages host, for example `staging.<your-domain>`.
+4. The exact web-dashboard host, for example `dashboard-staging.<your-domain>`.
+5. Your managed Postgres provider choice.
+6. Your Stripe staging secrets and webhook setup.
+
+If you want the shortest path, I recommend:
+
+- backend API on Vercel
+- managed Postgres on Neon or Supabase
+- public pages on Vercel
+- dashboard on Vercel or any static host

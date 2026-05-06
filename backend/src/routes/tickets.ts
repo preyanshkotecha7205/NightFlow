@@ -1,6 +1,13 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import {
+  authenticateRequest,
+  isLocalDevelopment,
+  RouteError,
+  scanQrCode,
+  serializePass,
+  serializeTicket,
+} from '../lib/betaAccess';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -10,6 +17,10 @@ router.get('/:id', async (req, res) => {
   const { id } = req.params;
 
   try {
+    const auth = await authenticateRequest(prisma, req, {
+      allowLocalUserFallback: isLocalDevelopment,
+    });
+
     // 1. Try to find a standard Ticket
     const ticket = await prisma.ticket.findFirst({
       where: { OR: [{ id }, { qrCode: id }] },
@@ -20,90 +31,68 @@ router.get('/:id', async (req, res) => {
     });
 
     if (ticket) {
-      return res.json({
-        id: ticket.id,
-        qrCode: ticket.qrCode,
-        status: ticket.status,
-        type: 'STANDARD',
-        venueName: ticket.tier.event.venue.name,
-        eventName: ticket.tier.event.name,
-        customerName: ticket.user.name || 'Guest',
-        purchasedAt: ticket.createdAt,
-      });
+      if (auth.role === 'CUSTOMER' && ticket.userId !== auth.userId) {
+        return res.status(403).json({ error: 'You can only view your own tickets' });
+      }
+      return res.json(serializeTicket(ticket));
     }
 
     // 2. Try to find a LineSkipPass directly
-    let pass = await prisma.lineSkipPass.findFirst({
+    const pass = await prisma.lineSkipPass.findFirst({
       where: { OR: [{ id }, { qrCode: id }, { stripePaymentIntentId: id }] },
       include: { event: { include: { venue: true } }, user: true }
     });
 
-    // 3. Fallback: Search by Stripe Session ID via Order
-    if (!pass && (id.startsWith('cs_') || id.includes('_test_'))) {
-       const order = await prisma.order.findFirst({
-          where: { stripeSessionId: id },
-          include: { event: { include: { venue: true } }, user: true }
-       });
-       
-       if (order) {
-          pass = await prisma.lineSkipPass.findFirst({
-             where: { eventId: order.eventId, userId: order.userId },
-             orderBy: { createdAt: 'desc' },
-             include: { event: { include: { venue: true } }, user: true }
-          });
-          
-          // Proactive Fulfillment: If webhook was delayed or blocked locally, do it here
-          if (!pass && order.paymentStatus === 'PENDING') {
-              const StripePkg = require('stripe');
-              const stripeClient = new StripePkg(process.env.STRIPE_SECRET_KEY, { apiVersion: '2023-10-16' });
-              
-              const session = await stripeClient.checkout.sessions.retrieve(id);
-              if (session && session.payment_status === 'paid') {
-                  const eventRecord = await prisma.event.findUnique({ where: { id: order.eventId } });
-                  if (eventRecord) {
-                      pass = await prisma.lineSkipPass.create({
-                          data: {
-                              userId: order.userId,
-                              eventId: eventRecord.id,
-                              venueId: eventRecord.venueId,
-                              price: eventRecord.fastLanePrice,
-                              qrCode: `SKIP-${eventRecord.id}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
-                              stripePaymentIntentId: session.payment_intent as string,
-                          },
-                          include: { event: { include: { venue: true } }, user: true }
-                      });
-                      
-                      await prisma.event.update({
-                          where: { id: eventRecord.id },
-                          data: { fastLaneSold: { increment: 1 } }
-                      });
-                      
-                      await prisma.order.update({
-                          where: { id: order.id },
-                          data: { paymentStatus: 'COMPLETED' }
-                      });
-                  }
-              }
-          }
-       }
+    if (pass) {
+      if (auth.role === 'CUSTOMER' && pass.userId !== auth.userId) {
+        return res.status(403).json({ error: 'You can only view your own passes' });
+      }
+      return res.json(serializePass(pass));
     }
 
-    if (pass) {
-      return res.json({
-        id: pass.id,
-        qrCode: pass.qrCode,
-        status: pass.status,
-        type: 'FAST_LANE',
-        venueName: pass.event.venue.name,
-        eventName: pass.event.name,
-        customerName: pass.user.name || 'Guest',
-        purchasedAt: pass.createdAt,
+    // 3. Fallback: Search by Stripe Session ID via Order
+    if (id.startsWith('cs_') || id.includes('_test_')) {
+      const order = await prisma.order.findFirst({
+        where: { stripeSessionId: id },
+        include: { event: { include: { venue: true } }, user: true },
       });
+
+      if (order) {
+        if (auth.role === 'CUSTOMER' && order.userId !== auth.userId) {
+          return res.status(403).json({ error: 'You can only view your own passes' });
+        }
+        const orderPass = await prisma.lineSkipPass.findFirst({
+          where: { userId: order.userId, eventId: order.eventId },
+          orderBy: { createdAt: 'desc' },
+          include: { event: { include: { venue: true } }, user: true },
+        });
+
+        if (orderPass) {
+          return res.json(serializePass(orderPass));
+        }
+
+        return res.status(202).json({
+          pending: true,
+          type: 'FAST_LANE',
+          passType: 'FAST_LANE',
+          orderId: order.id,
+          status: order.paymentStatus === 'FAILED' ? 'FAILED' : 'PENDING_FULFILLMENT',
+          eventName: order.event.name,
+          venueName: order.event.venue.name,
+          message:
+            order.paymentStatus === 'FAILED'
+              ? 'Payment could not be fulfilled'
+              : 'Payment succeeded but pass is still being fulfilled',
+        });
+      }
     }
 
     res.status(404).json({ error: 'Ticket or Pass not found' });
   } catch (error) {
     console.error(error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -111,9 +100,20 @@ router.get('/:id', async (req, res) => {
 // Get user's tickets
 router.get('/my-tickets/:userId', async (req, res) => {
   try {
-    const { userId } = req.params;
+    const requestedUserId = Array.isArray(req.params.userId)
+      ? req.params.userId[0]
+      : req.params.userId;
+    const auth = await authenticateRequest(prisma, req, {
+      allowLocalUserFallback: isLocalDevelopment,
+      fallbackUserId: requestedUserId,
+    });
+    const scopedUserId =
+      auth.role === 'ADMIN' && requestedUserId && requestedUserId !== auth.userId
+        ? requestedUserId
+        : auth.userId;
+
     const tickets = await prisma.ticket.findMany({
-      where: { userId },
+      where: { userId: scopedUserId },
       include: {
         tier: {
           include: { event: { include: { venue: true } } }
@@ -124,6 +124,9 @@ router.get('/my-tickets/:userId', async (req, res) => {
     res.json(tickets);
   } catch (error) {
     console.error(error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -131,69 +134,33 @@ router.get('/my-tickets/:userId', async (req, res) => {
 // Venue scans ticket QR code
 router.post('/scan', async (req, res) => {
   try {
-    const { qrCode, venueId } = req.body; // In real app, derived from scanner's token
-    const scannerUserId = 'placeholder-scanner-id';
-    
-    let ticket = await prisma.ticket.findFirst({ 
-      where: { qrCode },
-      include: {
-        user: true,
-        tier: { include: { event: true } }
-      }
+    const scanner =
+      isLocalDevelopment && !req.headers.authorization
+        ? null
+        : await authenticateRequest(prisma, req, {
+            requiredRoles: ['ADMIN', 'VENUE_OWNER'],
+          });
+
+    const result = await prisma.$transaction(async (tx) => {
+      return scanQrCode(tx, {
+        qrCode: req.body.qrCode || '',
+        venueId: req.body.venueId,
+        scanner,
+      });
     });
 
-    let pass = null;
-    if (!ticket) {
-       pass = await prisma.lineSkipPass.findFirst({
-         where: { qrCode },
-         include: { user: true, event: true }
-       });
-    }
-    
-    if (!ticket && !pass) {
-       return res.status(404).json({ error: 'Pass or Ticket not found' });
-    }
-    
-    if (ticket && ticket.status !== 'VALID') {
-      return res.status(400).json({ error: `Ticket already ${ticket.status}` });
-    }
+    const statusCode = result.success
+      ? 200
+      : result.status === 'INVALID'
+        ? 404
+        : 400;
 
-    if (pass && pass.status !== 'ACTIVE') {
-      return res.status(400).json({ error: `Pass already ${pass.status}` });
-    }
-
-    const processedResult = await prisma.$transaction(async (tx) => {
-      if (ticket) {
-        const updatedTicket = await tx.ticket.update({
-          where: { id: ticket.id },
-          data: { status: 'USED' },
-          include: { user: true, tier: { include: { event: true } } }
-        });
-
-        await tx.checkIn.create({
-          data: {
-             ticketId: updatedTicket.id,
-             venueId: venueId || updatedTicket.tier.event.venueId,
-             scannerUserId
-          }
-        });
-        return { success: true, ticket: updatedTicket, type: 'STANDARD' };
-      } else {
-        const updatedPass = await tx.lineSkipPass.update({
-          where: { id: pass!.id },
-          data: { status: 'USED', usedAt: new Date() },
-          include: { user: true, event: true }
-        });
-        
-        // Skip check-in record for now to avoid FK issues with ticketId
-        // In a real app we'd have a unified Entry record
-        return { success: true, pass: updatedPass, type: 'FAST_LANE' };
-      }
-    });
-
-    res.json(processedResult);
+    res.status(statusCode).json(result);
   } catch (error) {
     console.error(error);
+    if (error instanceof RouteError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });
